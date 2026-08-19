@@ -1,0 +1,50 @@
+name: capsule_corp_training
+description: "A new Flutter project."
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.2.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  # State Management
+  flutter_riverpod: ^2.4.9
+  riverpod_annotation: ^2.3.3
+
+  # Local Database (Offline-First)
+  # hive: ^2.2.3
+  # hive_flutter: ^1.1.0
+
+  # Backend & Connectivy
+  firebase_core: ^4.3.0
+  firebase_auth: ^6.1.3
+  cloud_firestore: ^6.1.1
+  connectivity_plus: ^7.0.0 
+  uuid: ^4.3.3
+  intl: ^0.20.2
+  shared_preferences: ^2.2.2
+
+  # UI & Assets
+  # google_fonts: ^6.1.0
+  fl_chart: ^1.1.1
+  flutter_svg: ^2.0.9
+  
+  # Navigation
+  go_router: ^17.0.1
+  google_sign_in: ^6.2.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  build_runner: ^2.4.8
+  riverpod_generator: ^2.3.9
+  hive_generator: ^2.0.1
+
+flutter:
+  uses-material-design: true
+  # assets:
+  #   - assets/images/
