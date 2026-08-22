@@ -3,7 +3,9 @@ import 'dart:convert';
 import 'package:flutter/services.dart';
 import '../../core/config/theme/app_colors.dart';
 import '../../core/services/storage_service.dart';
+import '../../core/services/sync_service.dart';
 import '../widgets/exercise_card.dart';
+import 'dart:async';
 
 class CatalogView extends StatefulWidget {
   final bool isSelectionMode;
@@ -21,6 +23,7 @@ class _CatalogViewState extends State<CatalogView> {
   String _searchQuery = '';
   String _selectedMuscle = 'Todos';
   bool _isLoading = true;
+  StreamSubscription<String>? _syncSub;
 
   List<String> _favorites = [];
 
@@ -34,6 +37,29 @@ class _CatalogViewState extends State<CatalogView> {
   void initState() {
     super.initState();
     _loadExercises();
+    _syncSub = SyncService().onSyncUpdate.listen((key) {
+      if (key == 'favorite_exercises' && mounted) {
+        _reloadFavorites();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _syncSub?.cancel();
+    super.dispose();
+  }
+
+  void _reloadFavorites() {
+    final favStr = StorageService().getString('favorite_exercises');
+    if (favStr != null) {
+      setState(() {
+        _favorites = List<String>.from(jsonDecode(favStr));
+        if (_selectedMuscle == 'Favoritos') {
+          _filter();
+        }
+      });
+    }
   }
 
   Future<void> _loadExercises() async {
