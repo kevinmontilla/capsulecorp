@@ -325,6 +325,7 @@ class _AgendaViewState extends State<AgendaView> {
                             else if (mg.contains('pierna') || mg.contains('leg')) { baseColor = Colors.orange; iconData = Icons.directions_run; }
                             else if (mg.contains('brazo') || mg.contains('arm') || mg.contains('bicep') || mg.contains('tricep') || mg.contains('hombro') || mg.contains('shoulder')) { baseColor = Colors.purple; iconData = Icons.sports_gymnastics; }
                             else if (mg.contains('cardio') || mg.contains('libre')) { baseColor = Colors.redAccent; iconData = Icons.favorite; }
+                            else if (mg.contains('mixto') || mg.contains('full') || mg.contains('completo') || mg.contains('combinado')) { baseColor = Colors.cyan.shade700; iconData = Icons.all_inclusive; }
 
                             return Positioned(
                               top: topPos,
