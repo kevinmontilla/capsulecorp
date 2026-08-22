@@ -1,1 +1,32 @@
-{"hosting":{"site":"capsulecorptrainingapp","public":"build/web","ignore":["firebase.json","**/.*","**/node_modules/**"],"rewrites":[{"source":"**","destination":"/index.html"}]},"flutter":{"platforms":{"dart":{"lib/firebase_options.dart":{"projectId":"capsulecorptrainingapp","configurations":{"web":"1:612617568175:web:0ec386be3ff0935297395a"}}}}}}
+{
+  "firestore": {
+    "rules": "firestore.rules"
+  },
+  "hosting": {
+    "site": "capsulecorptrainingapp",
+    "public": "build/web",
+    "ignore": [
+      "firebase.json",
+      "**/.*",
+      "**/node_modules/**"
+    ],
+    "rewrites": [
+      {
+        "source": "**",
+        "destination": "/index.html"
+      }
+    ]
+  },
+  "flutter": {
+    "platforms": {
+      "dart": {
+        "lib/firebase_options.dart": {
+          "projectId": "capsulecorptrainingapp",
+          "configurations": {
+            "web": "1:612617568175:web:0ec386be3ff0935297395a"
+          }
+        }
+      }
+    }
+  }
+}
