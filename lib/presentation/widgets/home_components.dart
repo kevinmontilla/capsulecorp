@@ -5,6 +5,7 @@ class StatBox extends StatelessWidget {
   final String value;
   final String unit;
   final Color unitColor;
+  final VoidCallback? onTap;
 
   const StatBox({
     super.key,
@@ -12,6 +13,7 @@ class StatBox extends StatelessWidget {
     required this.value,
     required this.unit,
     required this.unitColor,
+    this.onTap,
   });
 
   @override
@@ -22,7 +24,7 @@ class StatBox extends StatelessWidget {
     final bgColor = isDark ? Colors.black.withOpacity(0.3) : theme.cardColor;
     final borderColor = isDark ? Colors.white.withOpacity(0.1) : Colors.black.withOpacity(0.1);
 
-    return Container(
+    Widget container = Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: bgColor,
@@ -49,64 +51,19 @@ class StatBox extends StatelessWidget {
         ],
       ),
     );
+
+    if (onTap != null) {
+      return InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(8),
+        child: container,
+      );
+    }
+    return container;
   }
 }
 
-class ActionButton extends StatelessWidget {
-  final String label;
-  final String title;
-  final IconData icon;
-  final Color color;
-  final bool isPrimary;
-  final VoidCallback onTap;
 
-  const ActionButton({
-    super.key,
-    required this.label,
-    required this.title,
-    required this.icon,
-    required this.color,
-    required this.isPrimary,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
-      child: Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: color.withOpacity(0.1),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: color.withOpacity(0.5)),
-        ),
-        child: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(color: color.withOpacity(0.2), shape: BoxShape.circle),
-              child: Icon(icon, color: color),
-            ),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(label, style: TextStyle(color: color, fontSize: 10, fontWeight: FontWeight.bold, letterSpacing: 1)),
-                  const SizedBox(height: 4),
-                  Text(title, style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.bold)),
-                ],
-              ),
-            ),
-            Icon(Icons.arrow_forward_ios, color: color.withOpacity(0.5), size: 14),
-          ],
-        ),
-      ),
-    );
-  }
-}
 
 class LargeActionCard extends StatelessWidget {
   final String title;
@@ -128,7 +85,7 @@ class LargeActionCard extends StatelessWidget {
     required this.accentColor,
     required this.isFilled,
     required this.onTap,
-    this.height = 100,
+    this.height = 115,
     this.titleFontSize = 24,
   });
 
@@ -139,6 +96,7 @@ class LargeActionCard extends StatelessWidget {
       borderRadius: BorderRadius.circular(20),
       child: Container(
         height: height,
+        alignment: Alignment.center,
         decoration: BoxDecoration(
           color: isFilled ? baseColor : Theme.of(context).cardColor,
           borderRadius: BorderRadius.circular(20),
@@ -164,52 +122,63 @@ class LargeActionCard extends StatelessWidget {
               ),
               
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+              padding: EdgeInsets.symmetric(horizontal: isFilled ? 16 : 12, vertical: 16),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      // Subtitle Badge/Text
-                      Container(
-                        padding: isFilled ? const EdgeInsets.symmetric(horizontal: 8, vertical: 4) : EdgeInsets.zero,
-                        decoration: isFilled ? BoxDecoration(color: Colors.black.withOpacity(0.1), borderRadius: BorderRadius.circular(4)) : null,
-                        child: Text(
-                          subtitle.toUpperCase(),
-                          style: TextStyle(
-                            color: isFilled ? Colors.black.withOpacity(0.6) : accentColor,
-                            fontSize: 10,
-                            fontWeight: FontWeight.bold,
-                            letterSpacing: 1.5,
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        // Subtitle Badge/Text
+                        Container(
+                          padding: isFilled ? const EdgeInsets.symmetric(horizontal: 8, vertical: 4) : EdgeInsets.zero,
+                          decoration: isFilled ? BoxDecoration(color: Colors.black.withOpacity(0.1), borderRadius: BorderRadius.circular(4)) : null,
+                          child: Text(
+                            subtitle.toUpperCase(),
+                            style: TextStyle(
+                              color: isFilled ? Colors.black.withOpacity(0.6) : accentColor,
+                              fontSize: 9,
+                              fontWeight: FontWeight.bold,
+                              letterSpacing: 1.0,
+                              height: 1.1,
+                            ),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
                           ),
                         ),
-                      ),
-                      const SizedBox(height: 8),
-                      // Main Title
-                      Text(
-                        title,
-                        style: TextStyle(
-                          color: isFilled ? Colors.white : Theme.of(context).textTheme.bodyLarge?.color,
-                          fontSize: titleFontSize,
-                          fontWeight: FontWeight.w900,
-                          fontStyle: FontStyle.italic,
-                          letterSpacing: 0.5,
+                        const SizedBox(height: 8),
+                        // Main Title
+                        Text(
+                          title,
+                          style: TextStyle(
+                            color: isFilled ? Colors.white : Theme.of(context).textTheme.bodyLarge?.color,
+                            fontSize: titleFontSize,
+                            fontWeight: FontWeight.w900,
+                            fontStyle: FontStyle.italic,
+                            letterSpacing: 0.5,
+                            height: 1.1,
+                          ),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
+                  
+                  SizedBox(width: isFilled ? 8 : 4),
                   
                   // Right Icon
                   Container(
-                    width: 48, height: 48,
+                    width: isFilled ? 48 : 36, height: isFilled ? 48 : 36,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       color: isFilled ? Colors.white.withOpacity(0.2) : Colors.transparent,
                       border: isFilled ? null : Border.all(color: accentColor.withOpacity(0.3)),
                     ),
-                    child: Icon(icon, color: isFilled ? Colors.white : accentColor),
+                    child: Icon(icon, color: isFilled ? Colors.white : accentColor, size: isFilled ? 24 : 18),
                   ),
                 ],
               ),

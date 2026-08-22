@@ -2,7 +2,13 @@ import 'package:flutter/material.dart';
 import '../../core/config/theme/app_colors.dart';
 import '../../data/models/routine_model.dart';
 import '../../core/services/storage_service.dart';
-import 'package:intl/intl.dart'; 
+import 'package:intl/intl.dart';
+import '../../models/exercise.dart';
+import '../../data/repository/agenda_repository.dart';
+import '../widgets/battle_report_dialog.dart';
+import '../../core/services/sync_service.dart';
+import 'dart:async' as dart_async;
+import '../../data/repository/workout_repository.dart';
 
 class AgendaView extends StatefulWidget {
   const AgendaView({super.key});
@@ -20,12 +26,28 @@ class _AgendaViewState extends State<AgendaView> {
   
   // 0=None, 1=Trained, 2=Rest
   int _todayStatus = 0; 
+  DateTime _calendarMonth = DateTime(DateTime.now().year, DateTime.now().month, 1);
+  final GlobalKey _detailsKey = GlobalKey();
+  final ScrollController _calendarScrollCtrl = ScrollController();
+  dart_async.StreamSubscription<String>? _syncSub;
 
   @override
   void initState() {
     super.initState();
     _loadRoutines();
     _loadDailyStatus();
+    _syncSub = SyncService().onSyncUpdate.listen((key) {
+      if (key == 'routines_v1' || key == StorageService.sessionKey || key.startsWith('day_status_')) {
+        _loadRoutines();
+        _loadDailyStatus();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _syncSub?.cancel();
+    super.dispose();
   }
 
   void _loadRoutines() {
@@ -58,10 +80,13 @@ class _AgendaViewState extends State<AgendaView> {
 
     return Scaffold(
       backgroundColor: Colors.transparent, // Handled by parent
-      floatingActionButton: _viewMode == 0 && !isRestDay ? FloatingActionButton(
-        onPressed: () => _showRoutineForm(context),
-        backgroundColor: AppColors.primary,
-        child: const Icon(Icons.add, color: Colors.white),
+      floatingActionButton: _viewMode == 0 && !isRestDay ? Padding(
+        padding: const EdgeInsets.only(bottom: 70.0),
+        child: FloatingActionButton(
+          onPressed: () => _showRoutineForm(context),
+          backgroundColor: AppColors.primary,
+          child: const Icon(Icons.add, color: Colors.white),
+        ),
       ) : null,
       body: Column(
         children: [
@@ -71,7 +96,22 @@ class _AgendaViewState extends State<AgendaView> {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text("AGENDA", style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: Theme.of(context).textTheme.bodyLarge?.color, letterSpacing: 1.5)),
+                Row(
+                  children: [
+                    Text("AGENDA", style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: Theme.of(context).textTheme.bodyLarge?.color, letterSpacing: 1.5)),
+                    const SizedBox(width: 8),
+                    IconButton(
+                      icon: const Icon(Icons.today, color: AppColors.primary), 
+                      onPressed: () {
+                        setState(() { 
+                          _calendarMonth = DateTime(DateTime.now().year, DateTime.now().month, 1);
+                          _selectedDate = DateTime.now();
+                          _loadDailyStatus();
+                        });
+                      }
+                    ),
+                  ]
+                ),
                 Container(
                   padding: const EdgeInsets.all(4),
                   decoration: BoxDecoration(
@@ -126,47 +166,74 @@ class _AgendaViewState extends State<AgendaView> {
         ),
         
         Expanded(
-          child: Opacity(
-            opacity: isRestDay ? 0.5 : 1.0,
-            child: dailyRoutines.isEmpty 
-              ? Center(child: Text(isRestDay ? "DÍA DE DESCANSO" : "SIN MISIONES ASIGNADAS", style: TextStyle(color: isDark ? Colors.grey[600] : Colors.grey[400], letterSpacing: 1.5, fontSize: 12)))
-              : ListView.builder(
-                  padding: const EdgeInsets.all(16),
-                  itemCount: dailyRoutines.length,
-                  itemBuilder: (context, index) {
-                    final routine = dailyRoutines[index];
-                    return _RoutineCard(
-                      routine: routine, 
-                      onEdit: () => _showRoutineForm(context, routine: routine),
-                      onDelete: () async {
-                         await _repo.deleteRoutine(routine.id);
-                         _loadRoutines();
-                      },
-                    );
-                  }
-                ),
-          ),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: _buildDailyRoutinesList(isRestDay)
+          )
         ),
       ],
     );
   }
 
+  Widget _buildDailyRoutinesList(bool isRestDay, {bool shrinkWrap = false}) {
+    final weekday = _selectedDate.weekday;
+    final dailyRoutines = _routines.where((r) => r.repeatDays.contains(weekday)).toList();
+    
+    dailyRoutines.sort((a, b) {
+      final aMin = a.startTime.hour * 60 + a.startTime.minute;
+      final bMin = b.startTime.hour * 60 + b.startTime.minute;
+      return aMin.compareTo(bMin);
+    });
+
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    return Opacity(
+      opacity: isRestDay ? 0.5 : 1.0,
+      child: dailyRoutines.isEmpty 
+        ? Center(child: Text(isRestDay ? "DÍA DE DESCANSO" : "SIN MISIONES ASIGNADAS", style: TextStyle(color: isDark ? Colors.grey[600] : Colors.grey[400], letterSpacing: 1.5, fontSize: 12)))
+        : ListView.builder(
+            shrinkWrap: shrinkWrap,
+            physics: shrinkWrap ? const NeverScrollableScrollPhysics() : null,
+            itemCount: dailyRoutines.length,
+            itemBuilder: (context, index) {
+              final routine = dailyRoutines[index];
+              return _RoutineCard(
+                routine: routine, 
+                onEdit: () => _showRoutineForm(context, routine: routine),
+                onDelete: () async {
+                   await _repo.deleteRoutine(routine.id);
+                   _loadRoutines();
+                },
+              );
+            }
+          ),
+    );
+  }
+
   Widget _buildCalendarView() {
-    // Simple Monthly Grid
     final now = DateTime.now();
-    // For now, show current month or selected date's month
-    final monthStart = DateTime(_selectedDate.year, _selectedDate.month, 1);
-    final daysInMonth = DateTime(_selectedDate.year, _selectedDate.month + 1, 0).day;
+    final monthStart = _calendarMonth;
+    final daysInMonth = DateTime(monthStart.year, monthStart.month + 1, 0).day;
     final firstWeekday = monthStart.weekday; // 1=Mon
 
-    return Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 16),
-          child: Text(DateFormat('MMMM yyyy').format(_selectedDate).toUpperCase(), style: const TextStyle(color: AppColors.primary, fontSize: 16, fontWeight: FontWeight.bold, letterSpacing: 2)),
-        ),
-        Expanded(
-          child: GridView.builder(
+    return SingleChildScrollView(
+      controller: _calendarScrollCtrl,
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 16),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                IconButton(icon: const Icon(Icons.chevron_left), onPressed: () => setState(() => _calendarMonth = DateTime(_calendarMonth.year, _calendarMonth.month - 1, 1))),
+                Text(DateFormat('MMMM yyyy').format(_calendarMonth).toUpperCase(), style: const TextStyle(color: AppColors.primary, fontSize: 16, fontWeight: FontWeight.bold, letterSpacing: 2)),
+                IconButton(icon: const Icon(Icons.chevron_right), onPressed: () => setState(() => _calendarMonth = DateTime(_calendarMonth.year, _calendarMonth.month + 1, 1))),
+              ],
+            ),
+          ),
+          GridView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
             padding: const EdgeInsets.all(16),
             gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 7),
             itemCount: daysInMonth + (firstWeekday - 1),
@@ -174,45 +241,54 @@ class _AgendaViewState extends State<AgendaView> {
               if (index < firstWeekday - 1) return const SizedBox();
               
               final dayNum = index - (firstWeekday - 1) + 1;
-              final date = DateTime(_selectedDate.year, _selectedDate.month, dayNum);
+              final date = DateTime(_calendarMonth.year, _calendarMonth.month, dayNum);
               
-              // Get status for this day
               final statusKey = 'day_status_${DateFormat('yyyy-MM-dd').format(date)}';
               final status = StorageService().getInt(statusKey) ?? 0;
               
+              final isSelected = date.year == _selectedDate.year && date.month == _selectedDate.month && date.day == _selectedDate.day;
+
               return GestureDetector(
                 onTap: () {
-                   setState(() { _selectedDate = date; _loadDailyStatus(); _viewMode = 0; }); // Switch to list on tap
+                   setState(() { _selectedDate = date; _loadDailyStatus(); }); 
+                   if (_detailsKey.currentContext != null) {
+                      Scrollable.ensureVisible(_detailsKey.currentContext!, duration: const Duration(milliseconds: 300), curve: Curves.easeInOut, alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd);
+                   }
                 },
                 onLongPress: () => _showStatusDialog(date),
                 child: Container(
                   margin: const EdgeInsets.all(4),
                   decoration: BoxDecoration(
-                    color: date.day == now.day && date.month == now.month ? AppColors.primary.withOpacity(0.2) : Colors.transparent,
+                    color: isSelected ? AppColors.primary.withOpacity(0.4) : (date.day == now.day && date.month == now.month && date.year == now.year ? AppColors.primary.withOpacity(0.1) : Colors.transparent),
                     borderRadius: BorderRadius.circular(8),
-                    border: date.day == now.day && date.month == now.month ? Border.all(color: AppColors.primary) : null,
+                    border: date.day == now.day && date.month == now.month && date.year == now.year ? Border.all(color: AppColors.primary) : (isSelected ? Border.all(color: Colors.white) : null),
                   ),
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Text(dayNum.toString(), style: TextStyle(color: Theme.of(context).textTheme.bodyLarge?.color, fontWeight: date.day == now.day ? FontWeight.bold : FontWeight.normal)),
-                      const SizedBox(height: 4),
-                      if (status > 0)
-                        Container(
-                          width: 8, height: 8, 
-                          decoration: BoxDecoration(
-                            color: status == 1 ? AppColors.capsuleGreen : Colors.orange[900], 
-                            shape: BoxShape.circle
-                          )
-                        )
+                      Text(dayNum.toString(), style: TextStyle(color: isSelected ? Colors.white : Theme.of(context).textTheme.bodyLarge?.color, fontWeight: date.day == now.day ? FontWeight.bold : FontWeight.normal)),
+                      if (status == 1)
+                         Container(margin: const EdgeInsets.only(top:2), width: 4, height: 4, decoration: const BoxDecoration(color: AppColors.capsuleGreen, shape: BoxShape.circle))
+                      else if (status == 2)
+                         Container(margin: const EdgeInsets.only(top:2), width: 4, height: 4, decoration: const BoxDecoration(color: Colors.orange, shape: BoxShape.circle))
+                      else
+                         const SizedBox(height: 6)
                     ],
                   ),
                 ),
               );
             },
           ),
-        ),
-      ],
+          // Daily details below calendar
+          Container(
+             key: _detailsKey,
+             constraints: BoxConstraints(minHeight: MediaQuery.of(context).size.height * 0.4),
+             padding: const EdgeInsets.all(16),
+             decoration: BoxDecoration(color: Theme.of(context).cardColor, borderRadius: const BorderRadius.vertical(top: Radius.circular(24))),
+             child: _buildDailyRoutinesList(_todayStatus == 2, shrinkWrap: true),
+          ),
+        ],
+      ),
     );
   }
 
@@ -251,7 +327,8 @@ class _AgendaViewState extends State<AgendaView> {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      backgroundColor: Colors.black.withOpacity(0.9),
+      backgroundColor: Theme.of(context).cardColor,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
       builder: (context) => _RoutineForm(
         initialRoutine: routine, 
         onSave: (r) async {
@@ -286,26 +363,71 @@ class _ViewToggleButton extends StatelessWidget {
   }
 }
 
-class _DateSelectorStrip extends StatelessWidget {
+class _DateSelectorStrip extends StatefulWidget {
   final DateTime selectedDate;
   final Function(DateTime) onDateSelected;
   const _DateSelectorStrip({required this.selectedDate, required this.onDateSelected});
 
   @override
+  State<_DateSelectorStrip> createState() => _DateSelectorStripState();
+}
+
+class _DateSelectorStripState extends State<_DateSelectorStrip> {
+  final ScrollController _scrollCtrl = ScrollController();
+  final int _halfDayCount = 365;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _scrollToCenter(animate: false);
+    });
+  }
+
+  void _scrollToDate(DateTime date, {bool animate = true}) {
+    if (_scrollCtrl.hasClients) {
+       final diff = DateTime(date.year, date.month, date.day).difference(DateTime(DateTime.now().year, DateTime.now().month, DateTime.now().day)).inDays;
+       final index = _halfDayCount + diff;
+       double screenWidth = MediaQuery.of(context).size.width;
+       double offset = (index * 58.0) - (screenWidth / 2) + 29.0;
+       if (animate) {
+         _scrollCtrl.animateTo(offset, duration: const Duration(milliseconds: 300), curve: Curves.easeInOut);
+       } else {
+         _scrollCtrl.jumpTo(offset);
+       }
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant _DateSelectorStrip oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.selectedDate.day != oldWidget.selectedDate.day || widget.selectedDate.month != oldWidget.selectedDate.month || widget.selectedDate.year != oldWidget.selectedDate.year) {
+      _scrollToDate(widget.selectedDate);
+    }
+  }
+
+  void _scrollToCenter({bool animate = true}) {
+    _scrollToDate(DateTime.now(), animate: animate);
+  }
+
+  @override
   Widget build(BuildContext context) {
-    // Show +/- 3 days
-    final dates = List.generate(7, (i) => selectedDate.subtract(const Duration(days: 3)).add(Duration(days: i)));
-    
     return SizedBox(
       height: 80,
       child: ListView.builder(
+        controller: _scrollCtrl,
         scrollDirection: Axis.horizontal,
-        itemCount: dates.length,
+        itemCount: _halfDayCount * 2 + 1,
         itemBuilder: (context, index) {
-          final date = dates[index];
-          final isSelected = date.day == selectedDate.day && date.month == selectedDate.month;
+          final date = DateTime.now().add(Duration(days: index - _halfDayCount));
+          final isSelected = date.day == widget.selectedDate.day && date.month == widget.selectedDate.month && date.year == widget.selectedDate.year;
           return GestureDetector(
-            onTap: () => onDateSelected(date),
+            onTap: () {
+               widget.onDateSelected(date);
+               double screenWidth = MediaQuery.of(context).size.width;
+               double offset = (index * 58.0) - (screenWidth / 2) + 29.0;
+               _scrollCtrl.animateTo(offset, duration: const Duration(milliseconds: 300), curve: Curves.easeInOut);
+            },
             child: Container(
               width: 50,
               margin: const EdgeInsets.symmetric(horizontal: 4),
@@ -405,6 +527,7 @@ class _RoutineFormState extends State<_RoutineForm> {
   TimeOfDay _time = const TimeOfDay(hour: 12, minute: 0);
   int _duration = 60;
   List<int> _selectedDays = [];
+  List<RoutineExercise> _exercises = [];
 
   @override
   void initState() {
@@ -416,105 +539,106 @@ class _RoutineFormState extends State<_RoutineForm> {
       _time = widget.initialRoutine!.startTime;
       _duration = widget.initialRoutine!.durationMinutes;
       _selectedDays = List.from(widget.initialRoutine!.repeatDays);
+      _exercises = List.from(widget.initialRoutine!.exercises ?? []);
     }
-  }
-
-  String _getDaysSummary() {
-    if (_selectedDays.isEmpty) return "Seleccionar días";
-    if (_selectedDays.length == 7) return "Todos los días";
-    _selectedDays.sort();
-    final days = _selectedDays.map((d) => ['L','M','X','J','V','S','D'][d-1]).join(", ");
-    return days;
   }
 
   @override
   Widget build(BuildContext context) {
      return Padding(
        padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom, left: 24, right: 24, top: 24),
-       child: Column(
-         mainAxisSize: MainAxisSize.min,
-         crossAxisAlignment: CrossAxisAlignment.start,
-         children: [
-           const Text("PROGRAMAR MISIÓN", style: TextStyle(color: AppColors.primary, fontSize: 18, fontWeight: FontWeight.bold, letterSpacing: 1.5)),
-           const SizedBox(height: 24),
-           TextField(controller: _titleCtrl, style: const TextStyle(color: Colors.white), decoration: const InputDecoration(labelText: "Título", labelStyle: TextStyle(color: Colors.grey))),
-           const SizedBox(height: 16),
-           TextField(controller: _muscleCtrl, style: const TextStyle(color: Colors.white), decoration: const InputDecoration(labelText: "Grupo Muscular / Tipo", labelStyle: TextStyle(color: Colors.grey))),
-           const SizedBox(height: 16),
-           Row(
-             children: [
-               Expanded(
-                 child: InkWell(
-                   onTap: () async {
-                     final t = await showTimePicker(context: context, initialTime: _time);
-                     if (t != null) setState(() => _time = t);
-                   },
+       child: SingleChildScrollView(
+         child: Column(
+           mainAxisSize: MainAxisSize.min,
+           crossAxisAlignment: CrossAxisAlignment.start,
+           children: [
+             const Text("PROGRAMAR MISIÓN", style: TextStyle(color: AppColors.primary, fontSize: 18, fontWeight: FontWeight.bold, letterSpacing: 1.5)),
+             const SizedBox(height: 24),
+             TextField(controller: _titleCtrl, style: const TextStyle(color: Colors.white), decoration: InputDecoration(labelText: "Título", labelStyle: const TextStyle(color: Colors.grey), contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16), isDense: true, enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: Colors.grey.withOpacity(0.3))), focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: AppColors.primary)))),
+             const SizedBox(height: 16),
+             TextField(controller: _muscleCtrl, style: const TextStyle(color: Colors.white), decoration: InputDecoration(labelText: "Grupo Muscular / Tipo", labelStyle: const TextStyle(color: Colors.grey), contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16), isDense: true, enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: Colors.grey.withOpacity(0.3))), focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: AppColors.primary)))),
+             const SizedBox(height: 16),
+             Row(
+               children: [
+                 Expanded(
+                   child: InkWell(
+                     onTap: () async {
+                       final t = await showTimePicker(context: context, initialTime: _time);
+                       if (t != null) setState(() => _time = t);
+                     },
+                     child: InputDecorator(
+                       decoration: InputDecoration(labelText: "Hora Inicio", labelStyle: const TextStyle(color: Colors.grey), contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16), isDense: true, enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: Colors.grey.withOpacity(0.3)))),
+                       child: Text("${_time.hour}:${_time.minute.toString().padLeft(2,'0')}", style: const TextStyle(color: Colors.white)),
+                     ),
+                   ),
+                 ),
+                 const SizedBox(width: 16),
+                 Expanded(
                    child: InputDecorator(
-                     decoration: const InputDecoration(labelText: "Hora Inicio", labelStyle: TextStyle(color: Colors.grey)),
-                     child: Text("${_time.hour}:${_time.minute.toString().padLeft(2,'0')}", style: const TextStyle(color: Colors.white)),
+                     decoration: InputDecoration(labelText: "Duración (min)", labelStyle: const TextStyle(color: Colors.grey), contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16), isDense: true, enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: Colors.grey.withOpacity(0.3)))),
+                     child: DropdownButton<int>(
+                       value: _duration,
+                       dropdownColor: AppColors.surfaceDark,
+                       underline: Container(),
+                       style: const TextStyle(color: Colors.white),
+                       onChanged: (v) => setState(() => _duration = v!),
+                       items: [30, 45, 60, 90, 120].map((e) => DropdownMenuItem(value: e, child: Text("$e min"))).toList(),
+                     ),
                    ),
                  ),
-               ),
-               const SizedBox(width: 16),
-               Expanded(
-                 child: InputDecorator(
-                   decoration: const InputDecoration(labelText: "Duración (min)", labelStyle: TextStyle(color: Colors.grey)),
-                   child: DropdownButton<int>(
-                     value: _duration,
-                     dropdownColor: AppColors.surfaceDark,
-                     underline: Container(),
-                     style: const TextStyle(color: Colors.white),
-                     onChanged: (v) => setState(() => _duration = v!),
-                     items: [30, 45, 60, 90, 120].map((e) => DropdownMenuItem(value: e, child: Text("$e min"))).toList(),
-                   ),
-                 ),
-               ),
-             ],
-           ),
-           const SizedBox(height: 24),
-           const Text("REPETIR", style: TextStyle(color: Colors.grey, fontSize: 12)),
-           const SizedBox(height: 8),
-           Wrap(
-             spacing: 8,
-             children: List.generate(7, (i) {
-               final day = i + 1;
-               final isSelected = _selectedDays.contains(day);
-               return ChoiceChip(
-                 label: Text(['L','M','M','J','V','S','D'][i]),
-                 selected: isSelected,
-                 selectedColor: AppColors.primary,
-                 backgroundColor: Colors.black,
-                 labelStyle: TextStyle(color: isSelected ? Colors.white : Colors.grey),
-                 onSelected: (v) {
-                   setState(() {
-                     if (v) _selectedDays.add(day); else _selectedDays.remove(day);
-                   });
-                 },
-               );
-             }),
-           ),
-           const SizedBox(height: 32),
-           SizedBox(
-             width: double.infinity,
-             child: ElevatedButton(
-               style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary),
-               onPressed: () {
-                 if (_titleCtrl.text.isEmpty || _selectedDays.isEmpty) return;
-                 widget.onSave(RoutineModel(
-                   id: widget.initialRoutine?.id ?? DateTime.now().millisecondsSinceEpoch.toString(),
-                   title: _titleCtrl.text,
-                   description: _descCtrl.text,
-                   muscleGroup: _muscleCtrl.text,
-                   startTime: _time,
-                   durationMinutes: _duration,
-                   repeatDays: _selectedDays,
-                 ));
-               },
-               child: const Text("GUARDAR MISIÓN", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+               ],
              ),
-           ),
-           const SizedBox(height: 32),
-         ],
+             const SizedBox(height: 24),
+             const Text("REPETIR", style: TextStyle(color: Colors.grey, fontSize: 12)),
+             const SizedBox(height: 8),
+             Wrap(
+               spacing: 8,
+               children: List.generate(7, (i) {
+                 final day = i + 1;
+                 final isSelected = _selectedDays.contains(day);
+                 return ChoiceChip(
+                   label: Text(['L','M','M','J','V','S','D'][i]),
+                   selected: isSelected,
+                   selectedColor: AppColors.primary,
+                   backgroundColor: Colors.transparent,
+                   shape: const CircleBorder(),
+                   side: BorderSide(color: isSelected ? AppColors.primary : Colors.grey.withOpacity(0.5)),
+                   showCheckmark: false,
+                   labelStyle: TextStyle(color: isSelected ? (Theme.of(context).brightness == Brightness.dark ? Colors.black : Colors.white) : Colors.grey),
+                   onSelected: (v) {
+                     setState(() {
+                       if (v) _selectedDays.add(day); else _selectedDays.remove(day);
+                     });
+                   },
+                 );
+               }),
+             ),
+             const SizedBox(height: 32),
+             SizedBox(
+               width: double.infinity,
+               height: 56,
+               child: ElevatedButton(
+                 style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
+                 onPressed: () {
+                   if (_selectedDays.isEmpty) return;
+                   final finalTitle = _titleCtrl.text.isEmpty ? 'Rutina de ' + _muscleCtrl.text : _titleCtrl.text;
+                   widget.onSave(RoutineModel(
+                     id: widget.initialRoutine?.id ?? DateTime.now().millisecondsSinceEpoch.toString(),
+                     title: finalTitle,
+                     description: _descCtrl.text,
+                     muscleGroup: _muscleCtrl.text,
+                     startTime: _time,
+                     durationMinutes: _duration,
+                     repeatDays: _selectedDays,
+                     exercises: _exercises,
+                   ));
+                 },
+                 child: Text("GUARDAR MISIÓN", style: TextStyle(color: Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black, fontWeight: FontWeight.bold)),
+               ),
+             ),
+             const SizedBox(height: 32),
+           ],
+         ),
        ),
      );
   }

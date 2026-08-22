@@ -35,6 +35,8 @@ dependencies:
   # Navigation
   go_router: ^17.0.1
   google_sign_in: ^6.2.1
+  flutter_localizations:
+    sdk: flutter
 
 dev_dependencies:
   flutter_test:
@@ -46,5 +48,6 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
-  # assets:
-  #   - assets/images/
+  assets:
+    - assets/images/
+    - assets/data/

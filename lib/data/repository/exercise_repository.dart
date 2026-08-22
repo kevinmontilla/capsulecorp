@@ -8,19 +8,29 @@ class ExerciseRepository {
   factory ExerciseRepository() => _instance;
   ExerciseRepository._internal();
 
+  List<ExerciseModel>? _inMemoryCache;
+
   List<ExerciseModel> getAll() {
+    if (_inMemoryCache != null) return _inMemoryCache!;
+
     final jsonStr = StorageService().getString(StorageService.exerciseKey);
     if (jsonStr == null) {
       _seedData(); 
-      return _getSeededList();
+      _inMemoryCache = _getSeededList();
+      return _inMemoryCache!;
     }
     
     try {
       final List<dynamic> decoded = jsonDecode(jsonStr);
-      return decoded.map((e) => ExerciseModel.fromJson(e)).toList();
+      _inMemoryCache = decoded.map((e) => ExerciseModel.fromJson(e)).toList();
+      return _inMemoryCache!;
     } catch (e) {
       return [];
     }
+  }
+
+  void clearCache() {
+    _inMemoryCache = null;
   }
 
   void saveExercise(ExerciseModel exercise) {
@@ -33,6 +43,7 @@ class ExerciseRepository {
       current.add(exercise);
     }
     
+    _inMemoryCache = current;
     _saveList(current);
     
     // Cloud Sync
@@ -55,13 +66,7 @@ class ExerciseRepository {
   }
 
   List<ExerciseModel> _getSeededList() {
-      return [
-      ExerciseModel(id: '1', name: 'Bench Press', muscleGroup: 'Chest'),
-      ExerciseModel(id: '2', name: 'Deadlift', muscleGroup: 'Back'),
-      ExerciseModel(id: '3', name: 'Gravity Squats', muscleGroup: 'Legs'),
-      ExerciseModel(id: '4', name: 'Overhead Press', muscleGroup: 'Shoulders'),
-      ExerciseModel(id: '5', name: 'Hyperbolic Time Curl', muscleGroup: 'Arms'),
-    ];
+      return [];
   }
 
   void _seedData() {

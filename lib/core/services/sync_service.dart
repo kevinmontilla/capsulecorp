@@ -8,6 +8,10 @@ import 'storage_service.dart';
 import '../../data/models/exercise_model.dart';
 import '../../data/models/workout_session_model.dart';
 import 'dart:convert';
+import 'package:shared_preferences/shared_preferences.dart';
+import '../../data/repository/agenda_repository.dart';
+import '../../data/repository/exercise_repository.dart';
+import '../../data/repository/workout_repository.dart';
 
 class SyncService {
   static final SyncService _instance = SyncService._internal();
@@ -20,9 +24,13 @@ class SyncService {
 
   final GoogleSignIn _googleSignIn = GoogleSignIn();
   
+  final _syncUpdateController = StreamController<String>.broadcast();
+  Stream<String> get onSyncUpdate => _syncUpdateController.stream;
+  
   // Subscriptions
   StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _exercisesSub;
   StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _sessionsSub;
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _routinesSub;
 
   User? get currentUser => _auth?.currentUser;
   bool get isAnonymous => currentUser?.isAnonymous ?? true;
@@ -62,11 +70,9 @@ class SyncService {
     }
     
     // 3. Enable Network Monitoring
-    Connectivity().onConnectivityChanged.listen((result) {
-      if (result != ConnectivityResult.none) {
-        _syncPendingData();
-      }
-    });
+    // Connectivity().onConnectivityChanged.listen((result) {
+    // Firebase automatically handles offline synchronization and queueing.
+    // });
 
     _isInitialized = true;
   }
@@ -91,13 +97,20 @@ class SyncService {
           
           if (currentUser != null && currentUser.isAnonymous) {
              try {
-               credential = await currentUser.linkWithPopup(googleProvider);
+                credential = await currentUser.linkWithPopup(googleProvider);
              } on FirebaseAuthException catch (e) {
-               if (e.code == 'credential-already-in-use') {
-                  credential = await _auth!.signInWithPopup(googleProvider);
-               } else {
-                 rethrow;
-               }
+                if (e.code == 'credential-already-in-use') {
+                   // Force migration of local anonymous data to the existing Google account
+                   final storage = StorageService();
+                   await storage.setBool('exercises_migrated', false);
+                   await storage.setBool('sessions_migrated', false);
+                   await storage.setBool('routines_migrated', false);
+                   await storage.setBool('weight_migrated', false);
+                   
+                   credential = await _auth!.signInWithPopup(googleProvider);
+                } else {
+                   rethrow;
+                }
              }
           } else {
              credential = await _auth!.signInWithPopup(googleProvider);
@@ -123,11 +136,17 @@ class SyncService {
              try {
                 credential = await currentUser.linkWithCredential(cred);
              } on FirebaseAuthException catch (e) {
-                if (e.code == 'credential-already-in-use') {
-                  credential = await _auth!.signInWithCredential(cred);
-                } else {
-                  rethrow;
-                }
+                 if (e.code == 'credential-already-in-use') {
+                   final storage = StorageService();
+                   await storage.setBool('exercises_migrated', false);
+                   await storage.setBool('sessions_migrated', false);
+                   await storage.setBool('routines_migrated', false);
+                   await storage.setBool('weight_migrated', false);
+                   
+                   credential = await _auth!.signInWithCredential(cred);
+                 } else {
+                   rethrow;
+                 }
              }
           } else {
              credential = await _auth!.signInWithCredential(cred);
@@ -165,8 +184,16 @@ class SyncService {
   }
 
   Future<void> signOut() async {
-    await _googleSignIn.signOut();
+    try {
+      if (!kIsWeb) {
+        await _googleSignIn.signOut();
+      }
+    } catch (e) {
+      debugPrint("Error signing out of Google: $e");
+    }
     await _auth?.signOut();
+    AgendaRepository.clearCache();
+    await StorageService().clearUserData();
   }
 
   // --- Migration ---
@@ -185,7 +212,7 @@ class SyncService {
     
     // A. Migrate Exercises
     if (storage.getBool('exercises_migrated') != true) {
-      final exercisesJson = storage.getString('exercises_v1');
+      final exercisesJson = storage.getString(StorageService.exerciseKey);
       if (exercisesJson != null) {
          try {
            final List<dynamic> decoded = jsonDecode(exercisesJson);
@@ -207,7 +234,7 @@ class SyncService {
     
     // B. Migrate Workout Sessions
     if (storage.getBool('sessions_migrated') != true) {
-      final sessionsJson = storage.getString('workout_sessions_v1');
+      final sessionsJson = storage.getString(StorageService.sessionKey);
       if (sessionsJson != null) {
          try {
            final List<dynamic> decoded = jsonDecode(sessionsJson);
@@ -226,12 +253,48 @@ class SyncService {
          }
       }
     }
+
+    // C. Migrate Routines
+    if (storage.getBool('routines_migrated') != true) {
+      final routinesJson = storage.getString('routines_v1');
+      if (routinesJson != null) {
+         try {
+           final List<dynamic> decoded = jsonDecode(routinesJson);
+           final batch = _db!.batch();
+           for (var r in decoded) {
+              final ref = _db!.collection('users').doc(user.uid).collection('routines').doc(r['id']);
+              batch.set(ref, r);
+           }
+           await batch.commit();
+           await storage.setBool('routines_migrated', true);
+           debugPrint("Routines migrated to Cloud (${user.uid}).");
+         } catch (e) {
+           debugPrint("Migration error (Routines): $e");
+         }
+      }
+    }
+
+    // D. Migrate Weight Logs
+    if (storage.getBool('weight_migrated') != true) {
+      final weightJson = storage.getString('weight_log_v1');
+      if (weightJson != null) {
+         try {
+           final List<dynamic> decoded = jsonDecode(weightJson);
+           final batch = _db!.batch();
+           for (var w in decoded) {
+              final ref = _db!.collection('users').doc(user.uid).collection('weight_logs').doc(w['id']);
+              batch.set(ref, w);
+           }
+           await batch.commit();
+           await storage.setBool('weight_migrated', true);
+           debugPrint("Weight logs migrated to Cloud (${user.uid}).");
+         } catch (e) {
+           debugPrint("Migration error (Weight logs): $e");
+         }
+      }
+    }
   }
 
-  Future<void> _syncPendingData() async {
-    debugPrint("SyncService: Network detected.");
-  }
-  
   // --- Push Methods ---
   Future<void> pushExercise(ExerciseModel exercise) async {
     final user = _auth?.currentUser;
@@ -256,7 +319,66 @@ class SyncService {
       debugPrint("Error pushing session: $e");
     }
   }
+
+  Future<void> pushRoutine(Map<String, dynamic> routineJson) async {
+    final user = _auth?.currentUser;
+    if (user == null || _db == null) return;
+
+    try {
+      await _db!.collection('users').doc(user.uid)
+          .collection('routines').doc(routineJson['id']).set(routineJson);
+    } catch (e) {
+      debugPrint("Error pushing routine: $e");
+    }
+  }
+
+  Future<void> pushWeightLog(Map<String, dynamic> weightJson) async {
+    final user = _auth?.currentUser;
+    if (user == null || _db == null) return;
+
+    try {
+      await _db!.collection('users').doc(user.uid)
+          .collection('weight_logs').doc(weightJson['id']).set(weightJson);
+    } catch (e) {
+      debugPrint("Error pushing weight log: $e");
+    }
+  }
+
+  Future<void> deleteRoutine(String id) async {
+    final user = _auth?.currentUser;
+    if (user == null || _db == null) return;
+    try {
+      await _db!.collection('users').doc(user.uid).collection('routines').doc(id).delete();
+    } catch (e) {
+      debugPrint("Error deleting routine: $e");
+    }
+  }
+
+  Future<void> deleteWeightLog(String id) async {
+    final user = _auth?.currentUser;
+    if (user == null || _db == null) return;
+    try {
+      await _db!.collection('users').doc(user.uid).collection('weight_logs').doc(id).delete();
+    } catch (e) {
+      debugPrint("Error deleting weight log: $e");
+    }
+  }
   
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _weightSub;
+  StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _metadataSub;
+
+  Future<void> pushMetadata(String key, dynamic value) async {
+    final user = _auth?.currentUser;
+    if (user == null || _db == null) return;
+    try {
+      await _db!.collection('users').doc(user.uid).collection('metadata').doc('general').set({
+        key: value
+      }, SetOptions(merge: true));
+    } catch (e) {
+      debugPrint("Error pushing metadata: $e");
+    }
+  }
+
   // --- Listeners (One-way Cloud -> Local) ---
   void _startListeners() {
     final user = _auth?.currentUser;
@@ -265,6 +387,9 @@ class SyncService {
     // Cancel old subs
     _exercisesSub?.cancel();
     _sessionsSub?.cancel();
+    _routinesSub?.cancel();
+    _weightSub?.cancel();
+    _metadataSub?.cancel();
 
     debugPrint("Starting listeners for ${user.uid}...");
 
@@ -272,11 +397,13 @@ class SyncService {
     _exercisesSub = _db!.collection('users').doc(user.uid).collection('exercises').snapshots().listen((snapshot) {
       try {
         final exercises = snapshot.docs.map((d) => ExerciseModel.fromJson(d.data())).toList();
-        if (exercises.isNotEmpty) {
-           final jsonStr = jsonEncode(exercises.map((e) => e.toJson()).toList());
-           StorageService().setString('exercises_v1', jsonStr);
-           debugPrint("Local exercises updated from Cloud.");
-        }
+          if (exercises.isNotEmpty) {
+               final jsonStr = jsonEncode(exercises.map((e) => e.toJson()).toList());
+               StorageService().setString(StorageService.exerciseKey, jsonStr);
+               ExerciseRepository().clearCache();
+               _syncUpdateController.add(StorageService.exerciseKey);
+             debugPrint("Local exercises updated from Cloud.");
+          }
       } catch (e) {
         debugPrint("Listener error (Exercises): $e");
       }
@@ -286,14 +413,79 @@ class SyncService {
     _sessionsSub = _db!.collection('users').doc(user.uid).collection('sessions').snapshots().listen((snapshot) {
       try {
         final sessions = snapshot.docs.map((d) => WorkoutSessionModel.fromJson(d.data())).toList();
-        if (sessions.isNotEmpty) {
-           final jsonStr = jsonEncode(sessions.map((e) => e.toJson()).toList());
-           StorageService().setString('workout_sessions_v1', jsonStr);
-           debugPrint("Local sessions updated from Cloud.");
-        }
+          if (sessions.isNotEmpty) {
+               final jsonStr = jsonEncode(sessions.map((e) => e.toJson()).toList());
+               StorageService().setString(StorageService.sessionKey, jsonStr);
+               WorkoutRepository().clearCache();
+               _syncUpdateController.add(StorageService.sessionKey);
+             debugPrint("Local sessions updated from Cloud.");
+          }
       } catch (e) {
         debugPrint("Listener error (Sessions): $e");
       }
     });
+
+    // Listen to Routines
+    _routinesSub = _db!.collection('users').doc(user.uid).collection('routines').snapshots().listen((snapshot) {
+      try {
+        final routines = snapshot.docs.map((d) => d.data()).toList();
+          if (routines.isNotEmpty) {
+               final jsonStr = jsonEncode(routines);
+               StorageService().setString('routines_v1', jsonStr);
+               AgendaRepository.clearCache();
+               _syncUpdateController.add('routines_v1');
+             debugPrint("Local routines updated from Cloud.");
+          }
+      } catch (e) {
+        debugPrint("Listener error (Routines): $e");
+      }
+    });
+
+    // Listen to Weight Logs
+    _weightSub = _db!.collection('users').doc(user.uid).collection('weight_logs').snapshots().listen((snapshot) {
+      try {
+        final weightLogs = snapshot.docs.map((d) => d.data()).toList();
+          if (weightLogs.isNotEmpty) {
+             final jsonStr = jsonEncode(weightLogs);
+             StorageService().setString('weight_log_v1', jsonStr);
+             _syncUpdateController.add('weight_log_v1');
+             debugPrint("Local weight logs updated from Cloud.");
+          }
+      } catch (e) {
+        debugPrint("Listener error (Weight Logs): $e");
+      }
+    });
+
+    // Listen to Metadata
+    _metadataSub = _db!.collection('users').doc(user.uid).collection('metadata').doc('general').snapshots().listen((snapshot) {
+      try {
+        if (snapshot.exists && snapshot.data() != null) {
+          final data = snapshot.data()!;
+          data.forEach((key, value) async {
+             // To avoid endless loop, check if it's different. But SharedPreferences set is idempotent mostly.
+             if (value is String) {
+               final current = StorageService().getString(key);
+                 if (current != value) {
+                    // Direct set to avoid triggering pushMetadata again
+                    final prefs = await SharedPreferences.getInstance();
+                    await prefs.setString(key, value);
+                    _syncUpdateController.add(key);
+                 }
+               } else if (value is int) {
+                 final current = StorageService().getInt(key);
+                 if (current != value) {
+                    final prefs = await SharedPreferences.getInstance();
+                    await prefs.setInt(key, value);
+                    _syncUpdateController.add(key);
+                 }
+               }
+            });
+          debugPrint("Local metadata updated from Cloud.");
+        }
+      } catch (e) {
+        debugPrint("Listener error (Metadata): $e");
+      }
+    });
   }
 }
+

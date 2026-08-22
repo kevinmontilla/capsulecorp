@@ -1,25 +1,30 @@
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/config/theme/app_colors.dart';
 import '../../data/repository/exercise_repository.dart';
 import '../../data/models/exercise_model.dart';
+import '../../core/services/gamification_service.dart';
+import '../providers/metrics_provider.dart';
+import 'weight_tracker_view.dart';
 
-class StatsView extends StatefulWidget {
-  const StatsView({super.key});
+class StatsView extends ConsumerStatefulWidget {
+  final Function(int)? onNavigate;
+  const StatsView({super.key, this.onNavigate});
 
   @override
-  State<StatsView> createState() => _StatsViewState();
+  ConsumerState<StatsView> createState() => _StatsViewState();
 }
 
-class _StatsViewState extends State<StatsView> {
+class _StatsViewState extends ConsumerState<StatsView> {
   // Real Data State
   List<ExerciseModel> _exercises = [];
-  String _totalVolume = "0.0";
-  String _totalVolumeTrend = "+0%";
-  String _intensity = "0.0";
-  String _intensityTrend = "+0%";
-  String _zFactor = "0";
-  String _zFactorTrend = "+0%";
+  
+  double _powerLevel = 0;
+  List<double> _powerHistory = [];
+  String _powerTrend = "0%";
+  bool _isWeeklyPower = false;
   
   DateTime _selectedDate = DateTime.now();
 
@@ -32,73 +37,52 @@ class _StatsViewState extends State<StatsView> {
   void _loadData() {
     setState(() {
       _exercises = ExerciseRepository().getAll();
-      _calculateMetrics();
+      _powerLevel = GamificationService().getPowerLevel();
+      _powerHistory = _isWeeklyPower 
+          ? GamificationService().getPowerLevelHistoryWeekly()
+          : GamificationService().getPowerLevelHistory();
+      _powerTrend = _isWeeklyPower 
+          ? GamificationService().getPowerLevelTrendWeekly()
+          : GamificationService().getPowerLevelTrend();
     });
   }
 
-  void _calculateMetrics() {
-    double totalVol = 0;
-    int weightLogCount = 0;
-    
-    // Calculate Volume for the selected month
-    for (var ex in _exercises) {
-      for (var log in ex.logs) {
-         if (log.date.year == _selectedDate.year && log.date.month == _selectedDate.month) {
-            if (log.type == 'Weight') {
-              totalVol += log.value;
-              weightLogCount++;
-            }
+  void _addNewRecord(String exerciseName, String? muscleGroup, int sets, int reps, double weight) {
+       final repo = ExerciseRepository();
+       ExerciseModel? targetExercise;
+       
+       try {
+         targetExercise = repo.getAll().firstWhere((e) => e.name == exerciseName);
+       } catch (_) {
+         // Create new if not found
+         if (muscleGroup != null) {
+            final newEx = ExerciseModel(
+              id: DateTime.now().millisecondsSinceEpoch.toString(),
+              name: exerciseName,
+              muscleGroup: muscleGroup,
+              logs: []
+            );
+            repo.saveExercise(newEx);
+            targetExercise = newEx;
          }
-      }
-    }
-    
-    _totalVolume = (totalVol / 1000).toStringAsFixed(2); 
-    _totalVolumeTrend = weightLogCount > 0 ? "+${(weightLogCount * 2)}%" : "0%";
-    
-    // Calculate Intensity (Avg Weight for now)
-    double avgWeight = weightLogCount > 0 ? totalVol / weightLogCount : 0;
-    _intensity = avgWeight.toStringAsFixed(1);
-    _intensityTrend = weightLogCount > 0 ? "+${(avgWeight / 10).toStringAsFixed(0)}%" : "0%";
-    
-    // Calculate Z-Factor (Arbitrary Gamified Score: Vol/10 + Count*5)
-    double zScore = (totalVol / 100) + (weightLogCount * 10);
-    _zFactor = zScore.toStringAsFixed(0);
-    _zFactorTrend = weightLogCount > 0 ? "+${(zScore / 20).toStringAsFixed(0)}%" : "0%";
-  }
-
-  void _addNewRecord(String exerciseName, String type, String value, String? muscleGroup) {
-     final repo = ExerciseRepository();
-     ExerciseModel? targetExercise;
-     
-     try {
-       targetExercise = repo.getAll().firstWhere((e) => e.name == exerciseName);
-     } catch (_) {
-       // Create new if not found
-       if (muscleGroup != null) {
-          final newEx = ExerciseModel(
-            id: DateTime.now().millisecondsSinceEpoch.toString(),
-            name: exerciseName,
-            muscleGroup: muscleGroup,
-            logs: []
-          );
-          repo.saveExercise(newEx);
-          targetExercise = newEx;
        }
-     }
+  
+       if (targetExercise != null) {
+          // Add Log
+          final newLog = ExerciseLog(
+            date: DateTime.now(),
+            value: (sets * reps * weight) > 0 ? (sets * reps * weight) : (sets * reps).toDouble(),
+            type: 'Weight',
+            sets: sets,
+            reps: reps,
+            weight: weight
+          );
+          
+          targetExercise.logs.add(newLog);
+          repo.saveExercise(targetExercise);
+       }
 
-     if (targetExercise != null) {
-        // Add Log
-        final newLog = ExerciseLog(
-          date: DateTime.now(),
-          value: double.tryParse(value) ?? 0,
-          type: type
-        );
-        
-        targetExercise.logs.add(newLog);
-        repo.saveExercise(targetExercise);
-     }
-     
-     _loadData();
+      _loadData();
   }
 
   @override
@@ -123,11 +107,22 @@ class _StatsViewState extends State<StatsView> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             // Header / Transformation Gauge
-            const _TransformationGauge(),
+            _TransformationGauge(powerLevel: _powerLevel),
             const SizedBox(height: 24),
 
             // Battle Power Trend Chart
-            const _BattlePowerTrendCard(),
+            _BattlePowerTrendCard(
+              powerLevel: _powerLevel, 
+              powerHistory: _powerHistory, 
+              powerTrend: _powerTrend,
+              isWeekly: _isWeeklyPower,
+              onToggle: () {
+                setState(() {
+                  _isWeeklyPower = !_isWeeklyPower;
+                  _loadData();
+                });
+              },
+            ),
             const SizedBox(height: 24),
 
             // Month Selector
@@ -136,7 +131,6 @@ class _StatsViewState extends State<StatsView> {
               onMonthSelected: (d) {
                 setState(() {
                   _selectedDate = d;
-                  _calculateMetrics();
                 });
               }
             ),
@@ -211,6 +205,7 @@ class _StatsViewState extends State<StatsView> {
                      }
 
                      final data = ExerciseData(
+                       e,
                        e.name, 
                        '${e.muscleGroup.toUpperCase()}', // Subtitle 
                        icon, 
@@ -245,13 +240,60 @@ class _StatsViewState extends State<StatsView> {
             const SizedBox(height: 12),
 
             // Performance Metrics Scroll
-            _PerformanceMetricsScroll(
-              volume: _totalVolume, 
-              volumeTrend: _totalVolumeTrend, 
-              intensity: _intensity,
-              intensityTrend: _intensityTrend,
-              zFactor: _zFactor,
-              zFactorTrend: _zFactorTrend,
+            _PerformanceMetricsScroll(selectedDate: _selectedDate),
+            const SizedBox(height: 32),
+
+            // Weight Tracker Button
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16.0),
+              child: InkWell(
+                onTap: () {
+                  if (widget.onNavigate != null) {
+                    widget.onNavigate!(1);
+                  } else {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => const WeightTrackerView(),
+                      ),
+                    ).then((_) => _loadData()); // Refresh stats if weight changed
+                  }
+                },
+                borderRadius: BorderRadius.circular(16),
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(20),
+                  decoration: BoxDecoration(
+                    color: AppColors.primary.withOpacity(0.1),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: AppColors.primary.withOpacity(0.3)),
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: AppColors.primary.withOpacity(0.2),
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(Icons.scale, color: AppColors.primary),
+                      ),
+                      const SizedBox(width: 16),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text("REGISTRO DE PESO", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, letterSpacing: 1.2)),
+                            const SizedBox(height: 4),
+                            Text("Ver gráfica y esquema", style: TextStyle(color: Colors.grey[400], fontSize: 12)),
+                          ],
+                        ),
+                      ),
+                      const Icon(Icons.arrow_forward_ios, color: AppColors.primary, size: 16),
+                    ],
+                  ),
+                ),
+              ),
             ),
           ],
         ),
@@ -279,6 +321,7 @@ class _StatsViewState extends State<StatsView> {
 }
 
 class ExerciseData {
+  final ExerciseModel model;
   final String title;
   final String subtitle;
   final IconData icon;
@@ -287,15 +330,15 @@ class ExerciseData {
   final double progress;
   final Color accentColor;
 
-  ExerciseData(this.title, this.subtitle, this.icon, this.prevWeight, this.currWeight, this.progress, this.accentColor);
+  ExerciseData(this.model, this.title, this.subtitle, this.icon, this.prevWeight, this.currWeight, this.progress, this.accentColor);
 
   ExerciseData copyWith({String? currWeight, String? prevWeight}) {
-    return ExerciseData(title, subtitle, icon, prevWeight ?? this.prevWeight, currWeight ?? this.currWeight, progress, accentColor);
+    return ExerciseData(model, title, subtitle, icon, prevWeight ?? this.prevWeight, currWeight ?? this.currWeight, progress, accentColor);
   }
 }
 
 class _AddRecordForm extends StatefulWidget {
-  final Function(String, String, String, String?) onSave;
+  final Function(String, String?, int, int, double) onSave;
   const _AddRecordForm({required this.onSave});
   @override
   State<_AddRecordForm> createState() => _AddRecordFormState();
@@ -309,8 +352,9 @@ class _AddRecordFormState extends State<_AddRecordForm> {
   final _newExerciseController = TextEditingController();
   String _selectedMuscle = 'Pecho';
 
-  String _recordType = 'Peso';
-  final _valueController = TextEditingController();
+  final _setsController = TextEditingController(text: "1");
+  final _repsController = TextEditingController();
+  final _weightController = TextEditingController();
 
   @override
   void initState() {
@@ -318,6 +362,8 @@ class _AddRecordFormState extends State<_AddRecordForm> {
     final exercises = ExerciseRepository().getAll();
     if (exercises.isNotEmpty) {
       _selectedExerciseId = exercises.first.id;
+    } else {
+      _isNewExercise = true;
     }
   }
 
@@ -382,22 +428,29 @@ class _AddRecordFormState extends State<_AddRecordForm> {
           Row(
             children: [
               Expanded(
-                child: DropdownButtonFormField<String>(
-                  value: _recordType,
-                  dropdownColor: AppColors.surfaceDark,
+                child: TextField(
+                  controller: _setsController,
+                  keyboardType: TextInputType.number,
                   style: const TextStyle(color: Colors.white),
-                  decoration: const InputDecoration(labelText: 'Tipo', labelStyle: TextStyle(color: Colors.grey)),
-                  items: ['Peso', 'Repeticiones'].map((e) => DropdownMenuItem(value: e, child: Text(e))).toList(),
-                  onChanged: (v) => setState(() => _recordType = v!),
+                  decoration: const InputDecoration(labelText: 'Series', labelStyle: TextStyle(color: Colors.grey), enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: Colors.grey))),
                 ),
               ),
               const SizedBox(width: 16),
               Expanded(
                 child: TextField(
-                  controller: _valueController,
+                  controller: _repsController,
                   keyboardType: TextInputType.number,
                   style: const TextStyle(color: Colors.white),
-                  decoration: const InputDecoration(labelText: 'Valor', labelStyle: TextStyle(color: Colors.grey), enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: Colors.grey))),
+                  decoration: const InputDecoration(labelText: 'Repeticiones', labelStyle: TextStyle(color: Colors.grey), enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: Colors.grey))),
+                ),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: TextField(
+                  controller: _weightController,
+                  keyboardType: TextInputType.number,
+                  style: const TextStyle(color: Colors.white),
+                  decoration: const InputDecoration(labelText: 'Peso (kg)', labelStyle: TextStyle(color: Colors.grey), enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: Colors.grey))),
                 ),
               ),
             ],
@@ -411,7 +464,11 @@ class _AddRecordFormState extends State<_AddRecordForm> {
             child: ElevatedButton(
                style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary),
                onPressed: () {
-                 if (_valueController.text.isEmpty) return;
+                 int sets = int.tryParse(_setsController.text) ?? 0;
+                 int reps = int.tryParse(_repsController.text) ?? 0;
+                 double weight = double.tryParse(_weightController.text) ?? 0.0;
+                 
+                 if (sets == 0 && reps == 0 && weight == 0) return;
                  
                  String exerciseName;
                  String? muscleGroup;
@@ -430,14 +487,13 @@ class _AddRecordFormState extends State<_AddRecordForm> {
                    ExerciseRepository().saveExercise(newEx);
                  } else {
                    if (_selectedExerciseId == null) return;
+                   final exercises = ExerciseRepository().getAll();
                    final ex = exercises.firstWhere((e) => e.id == _selectedExerciseId);
                    exerciseName = ex.name;
                    muscleGroup = ex.muscleGroup;
                  }
                  
-                 String typeInternal = _recordType == 'Peso' ? 'Weight' : 'Reps';
-                 
-                 widget.onSave(exerciseName, typeInternal, _valueController.text, muscleGroup);
+                 widget.onSave(exerciseName, muscleGroup, sets, reps, weight);
                  Navigator.pop(context);
                },
                child: const Text('ACTUALIZAR BASE DE DATOS', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
@@ -451,10 +507,21 @@ class _AddRecordFormState extends State<_AddRecordForm> {
 }
 
 class _TransformationGauge extends StatelessWidget {
-  const _TransformationGauge();
+  final double powerLevel;
+  const _TransformationGauge({required this.powerLevel});
 
   @override
   Widget build(BuildContext context) {
+    int level = 1;
+    String formName = "BASE";
+    double progress = 0.0;
+    
+    if (powerLevel < 1000) { level = 1; formName = "BASE"; progress = powerLevel / 1000; }
+    else if (powerLevel < 3000) { level = 2; formName = "KAIOKEN"; progress = (powerLevel - 1000) / 2000; }
+    else if (powerLevel < 6000) { level = 3; formName = "SSJ1"; progress = (powerLevel - 3000) / 3000; }
+    else if (powerLevel < 9000) { level = 4; formName = "SSJ2"; progress = (powerLevel - 6000) / 3000; }
+    else { level = 5; formName = "SSJ3"; progress = 1.0; }
+
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16.0),
       child: Column(
@@ -463,11 +530,11 @@ class _TransformationGauge extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
                Text(
-                'MEDIDOR DE TRANSFORMACIÓN: SSJ2',
-                style: TextStyle(fontSize: 10, color: AppColors.primary, fontWeight: FontWeight.bold, letterSpacing: 1.2),
+                'MEDIDOR DE TRANSFORMACIÓN: $formName',
+                style: const TextStyle(fontSize: 10, color: AppColors.primary, fontWeight: FontWeight.bold, letterSpacing: 1.2),
               ),
                Text(
-                '75%',
+                '${(progress * 100).toInt()}%',
                 style: TextStyle(fontSize: 10, color: Theme.of(context).textTheme.bodyLarge?.color, fontWeight: FontWeight.bold, fontFamily: 'monospace'),
               ),
             ],
@@ -477,21 +544,21 @@ class _TransformationGauge extends StatelessWidget {
             height: 6,
             width: double.infinity,
             decoration: BoxDecoration(
-              color: Colors.black.withOpacity( 0.4),
+              color: Colors.black.withOpacity(0.4),
               borderRadius: BorderRadius.circular(3),
             ),
             child: Stack(
               children: [
                 FractionallySizedBox(
-                  widthFactor: 0.75,
+                  widthFactor: progress,
                   child: Container(
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(3),
-                      gradient: LinearGradient(
-                        colors: [AppColors.primary.withOpacity( 0.8), AppColors.primary],
+                      gradient: const LinearGradient(
+                        colors: [AppColors.primary, Colors.orangeAccent],
                       ),
                       boxShadow: [
-                         BoxShadow(color: AppColors.primary.withOpacity( 0.6), blurRadius: 8),
+                         BoxShadow(color: AppColors.primary.withOpacity(0.6), blurRadius: 8),
                       ],
                     ),
                   ),
@@ -506,116 +573,263 @@ class _TransformationGauge extends StatelessWidget {
 }
 
 class _BattlePowerTrendCard extends StatelessWidget {
-  const _BattlePowerTrendCard();
+  final double powerLevel;
+  final List<double> powerHistory;
+  final String powerTrend;
+  final bool isWeekly;
+  final VoidCallback? onToggle;
+
+  const _BattlePowerTrendCard({
+    required this.powerLevel,
+    required this.powerHistory,
+    required this.powerTrend,
+    this.isWeekly = false,
+    this.onToggle,
+  });
+
+  void _showPowerBreakdownDialog(BuildContext context) {
+    final theme = Theme.of(context);
+    final breakdown = GamificationService().getPowerBreakdown();
+    final events = GamificationService().getPowerEvents();
+    
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: theme.cardColor,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (context) {
+        return DraggableScrollableSheet(
+          expand: false,
+          initialChildSize: 0.8,
+          minChildSize: 0.5,
+          maxChildSize: 0.9,
+          builder: (context, scrollController) {
+            return Padding(
+              padding: const EdgeInsets.all(24.0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Center(
+                    child: Container(width: 40, height: 4, decoration: BoxDecoration(color: Colors.grey[600], borderRadius: BorderRadius.circular(2))),
+                  ),
+                  const SizedBox(height: 24),
+                  Text("DESGLOSE DE PODER", style: TextStyle(color: theme.textTheme.bodyLarge?.color, fontSize: 18, fontWeight: FontWeight.bold, letterSpacing: 1.5)),
+                  const SizedBox(height: 16),
+                  
+                  // Summary Breakdown
+                  Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(color: theme.colorScheme.surface, borderRadius: BorderRadius.circular(12), border: Border.all(color: AppColors.primary.withOpacity(0.3))),
+                    child: Column(
+                      children: breakdown.entries.map((e) {
+                        final val = e.value;
+                        final color = val >= 0 ? AppColors.capsuleGreen : Colors.redAccent;
+                        return Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 4),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text(e.key, style: const TextStyle(fontSize: 12)),
+                              Text(val > 0 ? '+${val.toStringAsFixed(1)}' : val.toStringAsFixed(1), style: TextStyle(color: color, fontWeight: FontWeight.bold, fontFamily: 'monospace')),
+                            ],
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                  ),
+                  const SizedBox(height: 24),
+                  
+                  // Event History List
+                  const Text("HISTORIAL DE PUNTOS", style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, letterSpacing: 1)),
+                  const SizedBox(height: 8),
+                  Expanded(
+                    child: events.isEmpty 
+                      ? const Center(child: Text("No hay registros", style: TextStyle(color: Colors.grey)))
+                      : ListView.builder(
+                          controller: scrollController,
+                          itemCount: events.length,
+                          itemBuilder: (context, i) {
+                            final ev = events[i];
+                            final date = ev['date'] as DateTime;
+                            final title = ev['title'] as String;
+                            final points = ev['points'] as double;
+                            
+                            return ListTile(
+                              contentPadding: EdgeInsets.zero,
+                              leading: CircleAvatar(
+                                backgroundColor: AppColors.primary.withOpacity(0.1),
+                                child: const Icon(Icons.flash_on, color: AppColors.primary, size: 16),
+                              ),
+                              title: Text(title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+                              subtitle: Text(DateFormat("dd MMM, HH:mm", "es").format(date), style: const TextStyle(fontSize: 12, color: Colors.grey)),
+                              trailing: Text('+${points.toStringAsFixed(1)}', style: const TextStyle(color: AppColors.capsuleGreen, fontWeight: FontWeight.bold, fontFamily: 'monospace')),
+                            );
+                          },
+                        ),
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      }
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final int powerInt = powerLevel.toInt();
+    final bool over9000 = powerInt > 9000;
     
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 16.0),
-      height: 200, 
-      decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF231810) : Theme.of(context).cardColor, 
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.primary.withOpacity( 0.2)),
-        boxShadow: [
-           BoxShadow(color: AppColors.primary.withOpacity( 0.05), blurRadius: 10),
-        ],
-      ),
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        children: [
-          // Header Row
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'TENDENCIA DE PODER',
-                    style: TextStyle(color: AppColors.accentCyan, fontSize: 10, fontWeight: FontWeight.bold, letterSpacing: 1.5, shadows: [Shadow(color: AppColors.accentCyan, blurRadius: 4)]),
-                  ),
-                  const SizedBox(height: 4),
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: [
-                      Text('9,001', style: TextStyle(color: Theme.of(context).textTheme.bodyLarge?.color, fontSize: 32, fontWeight: FontWeight.bold, height: 1)),
-                      const SizedBox(width: 8),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-                        decoration: BoxDecoration(color: AppColors.primary.withOpacity( 0.1), borderRadius: BorderRadius.circular(4)),
-                        child: const Row(
-                          children: [
-                            Icon(Icons.bolt, color: AppColors.primary, size: 12),
-                            Text('MÁS DE 9000', style: TextStyle(color: AppColors.primary, fontSize: 9, fontWeight: FontWeight.bold)),
-                          ],
+    return InkWell(
+      onTap: () => _showPowerBreakdownDialog(context),
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        margin: const EdgeInsets.symmetric(horizontal: 16.0),
+        height: 200, 
+        decoration: BoxDecoration(
+          color: isDark ? const Color(0xFF231810) : Theme.of(context).cardColor, 
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: AppColors.primary.withOpacity(0.2)),
+          boxShadow: [
+             BoxShadow(color: AppColors.primary.withOpacity(0.05), blurRadius: 10),
+          ],
+        ),
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          children: [
+            // Header Row
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const Text(
+                          'TENDENCIA DE PODER',
+                          style: TextStyle(color: AppColors.accentCyan, fontSize: 10, fontWeight: FontWeight.bold, letterSpacing: 1.5, shadows: [Shadow(color: AppColors.accentCyan, blurRadius: 4)]),
                         ),
-                      )
-                    ],
-                  )
-                ],
-              ),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                   Row(
-                    children: [
-                      const Icon(Icons.trending_up, color: AppColors.performanceGreen, size: 14),
-                      Text('+15%', style: TextStyle(color: AppColors.performanceGreen, fontSize: 14, fontWeight: FontWeight.bold)),
-                    ],
-                  ),
-                  Text('VS MES ANTERIOR', style: TextStyle(color: Colors.grey[600], fontSize: 9, fontWeight: FontWeight.bold)),
-                ],
-              )
-            ],
-          ),
-          
-          const Spacer(),
-          
-          // Chart
-          SizedBox(
-            height: 80,
-            child: LineChart(
-              LineChartData(
-                gridData: FlGridData(show: false),
-                titlesData: FlTitlesData(show: false),
-                borderData: FlBorderData(show: false),
-                lineBarsData: [
-                  LineChartBarData(
-                    spots: const [
-                       FlSpot(0, 5),
-                       FlSpot(1, 4),
-                       FlSpot(2, 6),
-                       FlSpot(3, 3),
-                       FlSpot(4, 5),
-                       FlSpot(5, 7),
-                       FlSpot(6, 6),
-                       FlSpot(7, 8),
-                       FlSpot(8, 10),
-                    ],
-                    isCurved: true,
-                    color: AppColors.primary,
-                    barWidth: 2,
-                    isStrokeCapRound: true,
-                    dotData: FlDotData(show: false),
-                    belowBarData: BarAreaData(
-                      show: true,
-                      gradient: LinearGradient(
-                        colors: [AppColors.primary.withOpacity( 0.3), AppColors.primary.withOpacity( 0)],
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
+                        if (onToggle != null) ...[
+                          const SizedBox(width: 8),
+                          InkWell(
+                            onTap: onToggle,
+                            borderRadius: BorderRadius.circular(4),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                              decoration: BoxDecoration(color: AppColors.primary.withOpacity(0.1), borderRadius: BorderRadius.circular(4)),
+                              child: Text(isWeekly ? 'SEMANAL' : 'MENSUAL', style: const TextStyle(color: AppColors.primary, fontSize: 8, fontWeight: FontWeight.bold)),
+                            ),
+                          ),
+                        ]
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        Text('$powerInt', style: TextStyle(color: Theme.of(context).textTheme.bodyLarge?.color, fontSize: 32, fontWeight: FontWeight.bold, height: 1)),
+                        const SizedBox(width: 8),
+                        if (over9000)
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                            decoration: BoxDecoration(color: AppColors.primary.withOpacity(0.1), borderRadius: BorderRadius.circular(4)),
+                            child: const Row(
+                              children: [
+                                Icon(Icons.bolt, color: AppColors.primary, size: 12),
+                                Text('MÁS DE 9000', style: TextStyle(color: AppColors.primary, fontSize: 9, fontWeight: FontWeight.bold)),
+                              ],
+                            ),
+                          )
+                      ],
+                    )
+                  ],
+                ),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                     Row(
+                      children: [
+                        Icon(powerTrend.startsWith('-') ? Icons.trending_down : Icons.trending_up, color: powerTrend.startsWith('-') ? Colors.red : AppColors.performanceGreen, size: 14),
+                        Text(powerTrend, style: TextStyle(color: powerTrend.startsWith('-') ? Colors.red : AppColors.performanceGreen, fontSize: 14, fontWeight: FontWeight.bold)),
+                      ],
+                    ),
+                    Text(isWeekly ? 'VS SEMANA ANTERIOR' : 'VS MES ANTERIOR', style: TextStyle(color: Colors.grey[600], fontSize: 9, fontWeight: FontWeight.bold)),
+                  ],
+                )
+              ],
+            ),
+            
+            const Spacer(),
+            
+            // Chart
+            SizedBox(
+              height: 80,
+              child: LineChart(
+                LineChartData(
+                  gridData: FlGridData(show: false),
+                  titlesData: FlTitlesData(
+                    show: true,
+                    topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                    rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                    leftTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                    bottomTitles: AxisTitles(
+                      sideTitles: SideTitles(
+                        showTitles: true,
+                        reservedSize: 20,
+                        interval: 1,
+                        getTitlesWidget: (value, meta) {
+                          if (value.toInt() < 0 || value.toInt() > 5) return const SizedBox.shrink();
+                          final now = DateTime.now();
+                          String label;
+                          if (isWeekly) {
+                            label = 'W${5 - value.toInt()}';
+                          } else {
+                            final date = DateTime(now.year, now.month - (5 - value.toInt()), 1);
+                            final monthNames = ['ENE', 'FEB', 'MAR', 'ABR', 'MAY', 'JUN', 'JUL', 'AGO', 'SEP', 'OCT', 'NOV', 'DIC'];
+                            label = monthNames[date.month - 1];
+                          }
+                          return Padding(
+                            padding: const EdgeInsets.only(top: 8.0),
+                            child: Text(label, style: const TextStyle(color: Colors.grey, fontSize: 10, fontWeight: FontWeight.bold)),
+                          );
+                        },
                       ),
                     ),
                   ),
-                ],
+                  borderData: FlBorderData(show: false),
+                  minY: 0, 
+                  lineBarsData: [
+                    LineChartBarData(
+                      spots: powerHistory.isEmpty 
+                        ? const [FlSpot(0, 0)]
+                        : powerHistory.asMap().entries.map((e) => FlSpot(e.key.toDouble(), e.value)).toList(),
+                      isCurved: true,
+                      color: AppColors.primary,
+                      barWidth: 2,
+                      isStrokeCapRound: true,
+                      dotData: FlDotData(show: true, getDotPainter: (spot, percent, barData, index) {
+                           return FlDotCirclePainter(radius: 3, color: AppColors.primary, strokeWidth: 1, strokeColor: Colors.white);
+                      }),
+                      belowBarData: BarAreaData(
+                        show: true,
+                        gradient: LinearGradient(
+                          colors: [AppColors.primary.withOpacity(0.3), AppColors.primary.withOpacity(0)],
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -686,11 +900,68 @@ class _ExerciseItem extends StatelessWidget {
 
   const _ExerciseItem({required this.data});
 
+  void _showExerciseDetail(BuildContext context) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Theme.of(context).cardColor,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (context) {
+        final logs = List.from(data.model.logs)..sort((a,b) => b.date.compareTo(a.date));
+        return DraggableScrollableSheet(
+          expand: false,
+          initialChildSize: 0.6,
+          minChildSize: 0.4,
+          maxChildSize: 0.9,
+          builder: (context, scrollController) => Padding(
+            padding: const EdgeInsets.all(24.0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(data.title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppColors.primary, letterSpacing: 1.5)),
+                const SizedBox(height: 16),
+                const Text("HISTORIAL DE SESIONES", style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, letterSpacing: 1)),
+                const SizedBox(height: 8),
+                Expanded(
+                  child: logs.isEmpty 
+                    ? const Center(child: Text("No hay registros", style: TextStyle(color: Colors.grey)))
+                    : ListView.builder(
+                        controller: scrollController,
+                        itemCount: logs.length,
+                        itemBuilder: (context, i) {
+                          final log = logs[i];
+                          String detail = "";
+                          if (log.type == 'reps') detail = "${log.sets} series x ${log.reps} reps${log.weight > 0 ? ' @ ${log.weight} kg' : ''}";
+                          else detail = "${log.durationSeconds ~/ 60} min ${log.durationSeconds % 60} sec";
+
+                          return ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            leading: CircleAvatar(
+                              backgroundColor: AppColors.primary.withOpacity(0.1),
+                              child: Icon(data.icon, color: AppColors.primary, size: 16),
+                            ),
+                            title: Text(DateFormat("dd MMM yyyy, HH:mm", "es").format(log.date), style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+                            subtitle: Text(detail, style: const TextStyle(fontSize: 12, color: Colors.grey)),
+                            trailing: Text(log.value.toStringAsFixed(1), style: const TextStyle(color: AppColors.capsuleGreen, fontWeight: FontWeight.bold, fontFamily: 'monospace')),
+                          );
+                        },
+                      ),
+                ),
+              ],
+            ),
+          ),
+        );
+      }
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
+    return GestureDetector(
+      onTap: () => _showExerciseDetail(context),
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
         color: Theme.of(context).brightness == Brightness.dark ? const Color(0xFF231810) : Theme.of(context).cardColor,
         borderRadius: BorderRadius.circular(12),
         border: Border(left: BorderSide(color: data.accentColor, width: 2)),
@@ -726,7 +997,7 @@ class _ExerciseItem extends StatelessWidget {
                    const SizedBox(width: 4),
                    const Icon(Icons.arrow_forward, color: AppColors.primary, size: 12),
                    const SizedBox(width: 4),
-                   Text('${data.currWeight} lbs', style: TextStyle(color: Theme.of(context).textTheme.bodyLarge?.color, fontSize: 16, fontWeight: FontWeight.bold)),
+                   Text(data.currWeight, style: TextStyle(color: Theme.of(context).textTheme.bodyLarge?.color, fontSize: 16, fontWeight: FontWeight.bold)),
                 ],
               ),
               const SizedBox(height: 6),
@@ -752,61 +1023,126 @@ class _ExerciseItem extends StatelessWidget {
           )
         ],
       ),
+    ),
     );
   }
 }
 
-class _PerformanceMetricsScroll extends StatelessWidget {
-  final String volume;
-  final String volumeTrend;
-  final String intensity;
-  final String intensityTrend;
-  final String zFactor;
-  final String zFactorTrend;
+class _PerformanceMetricsScroll extends ConsumerWidget {
+  final DateTime selectedDate;
 
-  const _PerformanceMetricsScroll({
-    required this.volume,
-    required this.volumeTrend,
-    required this.intensity,
-    required this.intensityTrend,
-    required this.zFactor,
-    required this.zFactorTrend,
-  });
+  const _PerformanceMetricsScroll({required this.selectedDate});
+
+  void _showMetricsBreakdown(BuildContext context, String title, Widget content) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Theme.of(context).cardColor,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (context) {
+        return Padding(
+          padding: const EdgeInsets.all(24.0),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(width: 40, height: 4, decoration: BoxDecoration(color: Colors.grey[600], borderRadius: BorderRadius.circular(2))),
+              ),
+              const SizedBox(height: 24),
+              Text(title, style: TextStyle(color: Theme.of(context).textTheme.bodyLarge?.color, fontSize: 18, fontWeight: FontWeight.bold, letterSpacing: 1.5)),
+              const SizedBox(height: 16),
+              content,
+              const SizedBox(height: 32),
+            ],
+          ),
+        );
+      }
+    );
+  }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final metrics = ref.watch(metricsProvider(selectedDate));
+    
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Row(
         children: [
           _MetricCard(
-            title: 'VOLUMEN TOTAL',
-            value: volume,
+            title: 'FUERZA',
+            value: (metrics.forceVolume / 1000).toStringAsFixed(1),
             unit: 'Toneladas',
-            trend: volumeTrend,
+            trend: '${metrics.forceTrend >= 0 ? '+' : ''}${metrics.forceTrend.toStringAsFixed(1)}%',
             trendColor: AppColors.performanceGreen,
-            child: const SizedBox.shrink(),
+            child: const Icon(Icons.fitness_center, color: AppColors.performanceGreen, size: 14),
+            onTap: () {
+              _showMetricsBreakdown(context, "FUERZA - GRUPOS MUSCULARES", Column(
+                children: metrics.muscleDistribution.entries.map((e) => Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8.0),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(e.key, style: const TextStyle(fontWeight: FontWeight.bold)),
+                      Text('${(e.value / 1000).toStringAsFixed(2)} Toneladas', style: const TextStyle(color: AppColors.performanceGreen, fontFamily: 'monospace')),
+                    ],
+                  ),
+                )).toList(),
+              ));
+            },
+          ),
+          const SizedBox(width: 12),
+          _MetricCard(
+             title: 'RESISTENCIA',
+             value: metrics.cardioMinutes.toStringAsFixed(0),
+             unit: 'Minutos',
+             trend: '${metrics.cardioTrend >= 0 ? '+' : ''}${metrics.cardioTrend.toStringAsFixed(1)}%',
+             trendColor: AppColors.accentCyan,
+             glowColor: AppColors.accentCyan,
+             child: const Icon(Icons.directions_run, color: AppColors.accentCyan, size: 14),
+             onTap: () {
+                _showMetricsBreakdown(context, "RESISTENCIA CARDIO", Text("Has acumulado ${metrics.cardioMinutes.toStringAsFixed(0)} minutos de entrenamiento cardiovascular este mes."));
+             },
+          ),
+          const SizedBox(width: 12),
+          _MetricCard(
+             title: 'FRECUENCIA',
+             value: metrics.workoutDays.toString(),
+             unit: 'Días activos',
+             trend: '${metrics.workoutDaysTrend >= 0 ? '+' : ''}${metrics.workoutDaysTrend.toStringAsFixed(0)}%',
+             trendColor: AppColors.primary,
+             glowColor: AppColors.primary,
+             child: const Icon(Icons.calendar_today, color: AppColors.primary, size: 14),
+             onTap: () {
+                _showMetricsBreakdown(context, "FRECUENCIA DE ENTRENAMIENTO", Text("Has registrado entrenamientos en ${metrics.workoutDays} días distintos durante este mes."));
+             },
           ),
           const SizedBox(width: 12),
           _MetricCard(
              title: 'INTENSIDAD',
-             value: intensity,
-             unit: 'LBS AVG',
-             trend: intensityTrend,
-             trendColor: AppColors.accentCyan,
-             glowColor: AppColors.accentCyan,
-             child: const Icon(Icons.fitness_center, color: AppColors.accentCyan, size: 14),
+             value: metrics.intensityAvg.toStringAsFixed(1),
+             unit: 'KG AVG',
+             trend: '${metrics.intensityTrend >= 0 ? '+' : ''}${metrics.intensityTrend.toStringAsFixed(1)}%',
+             trendColor: AppColors.performanceGreen,
+             glowColor: AppColors.performanceGreen,
+             child: const Icon(Icons.show_chart, color: AppColors.performanceGreen, size: 14),
+             onTap: () {
+                _showMetricsBreakdown(context, "INTENSIDAD PROMEDIO", Text("El peso promedio levantado por serie en tus ejercicios de fuerza es de ${metrics.intensityAvg.toStringAsFixed(1)} kg."));
+             },
           ),
           const SizedBox(width: 12),
           _MetricCard(
-             title: 'FACTOR Z',
-             value: zFactor,
-             unit: '',
-             trend: zFactorTrend,
-             trendColor: AppColors.performanceGreen,
-             glowColor: AppColors.primary,
-             child: const Icon(Icons.show_chart, color: AppColors.primary, size: 14),
+             title: 'MÚSCULO ESTRELLA',
+             value: metrics.favoriteMuscle,
+             unit: '${metrics.favoriteMuscleCount} Sesiones',
+             trend: 'Favorito',
+             trendColor: AppColors.accentCyan,
+             glowColor: AppColors.accentCyan,
+             child: const Icon(Icons.star, color: AppColors.accentCyan, size: 14),
+             onTap: () {
+               _showMetricsBreakdown(context, "MÚSCULO MÁS ENTRENADO", Text("Tu grupo muscular más trabajado este mes es: ${metrics.favoriteMuscle}."));
+             },
           ),
           const SizedBox(width: 24), // Spacer for end
         ],
@@ -820,6 +1156,7 @@ class _MetricCard extends StatelessWidget {
   final Color trendColor;
   final Color? glowColor;
   final Widget child;
+  final VoidCallback? onTap;
 
   const _MetricCard({
     required this.title,
@@ -829,69 +1166,84 @@ class _MetricCard extends StatelessWidget {
     required this.trendColor,
     this.glowColor,
     required this.child,
+    this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: 160,
-      height: 100, // Reduced slightly if needed, but flex column inside
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Theme.of(context).cardColor,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Theme.of(context).dividerColor.withOpacity(0.5)),
-      ),
-      child: Stack(
-        children: [
-          if (glowColor != null)
-             Positioned(
-               right: -10, top: -10,
-               child: Container(
-                 width: 32, height: 32,
-                 decoration: BoxDecoration(
-                   color: glowColor!.withOpacity( 0.1),
-                   shape: BoxShape.circle,
-                   boxShadow: [BoxShadow(color: glowColor!.withOpacity( 0.2), blurRadius: 20)],
-                 ),
-               ),
-             ),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        width: 160,
+        height: 110, 
+        decoration: BoxDecoration(
+          color: Theme.of(context).cardColor,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: Theme.of(context).dividerColor.withValues(alpha: 0.5)),
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(12),
+          child: Stack(
             children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      child,
-                      if (child is! SizedBox) const SizedBox(width: 6),
-                      Text(title, style: TextStyle(color: Theme.of(context).textTheme.bodySmall?.color, fontSize: 8, letterSpacing: 1.5, fontWeight: FontWeight.bold)),
-                    ],
-                  ),
-                  const SizedBox(height: 4),
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.baseline,
-                    textBaseline: TextBaseline.alphabetic,
-                    children: [
-                      Text(value, style: TextStyle(color: Theme.of(context).textTheme.bodyLarge?.color, fontSize: 24, fontWeight: FontWeight.bold, height: 1.2)),
-                      const SizedBox(width: 4),
-                      Text(unit, style: TextStyle(color: Colors.grey[500], fontSize: 10)),
-                    ],
-                  ),
-                ],
+              if (glowColor != null)
+                 Positioned(
+                   right: -30, top: -30,
+                   child: Container(
+                     width: 100, height: 100,
+                     decoration: BoxDecoration(
+                       shape: BoxShape.circle,
+                       gradient: RadialGradient(
+                         colors: [
+                           glowColor!.withValues(alpha: 0.15),
+                           glowColor!.withValues(alpha: 0.0),
+                         ],
+                         stops: const [0.0, 1.0],
+                       ),
+                     ),
+                   ),
+                 ),
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Row(
+                      children: [
+                        child,
+                        if (child is! SizedBox) const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(title, style: TextStyle(color: Theme.of(context).textTheme.bodySmall?.color, fontSize: 8, letterSpacing: 1.5, fontWeight: FontWeight.bold), maxLines: 1, overflow: TextOverflow.ellipsis),
+                        ),
+                      ],
+                    ),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        FittedBox(
+                          alignment: Alignment.centerLeft,
+                          fit: BoxFit.scaleDown,
+                          child: Text(value, style: TextStyle(color: Theme.of(context).textTheme.bodyLarge?.color, fontSize: 24, fontWeight: FontWeight.bold, height: 1.1)),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(unit, style: TextStyle(color: Colors.grey[500], fontSize: 10, height: 1.0)),
+                      ],
+                    ),
+                    Row(
+                      children: [
+                        Icon(Icons.trending_up, color: trendColor, size: 12),
+                        const SizedBox(width: 4),
+                        Text(trend, style: TextStyle(color: trendColor, fontSize: 10, fontWeight: FontWeight.bold)),
+                      ],
+                    ),
+                  ],
+                ),
               ),
-              Row(
-                children: [
-                  Icon(Icons.trending_up, color: trendColor, size: 12),
-                  const SizedBox(width: 4),
-                  Text(trend, style: TextStyle(color: trendColor, fontSize: 10, fontWeight: FontWeight.bold)),
-                ],
-              )
             ],
-          )
-        ],
+          ),
+        ),
       ),
     );
   }

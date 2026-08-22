@@ -10,6 +10,7 @@ class WorkoutSessionModel {
   final int durationMinutes;
   final int calories;
   final String intensity;
+  final List<Map<String, dynamic>> completedExercises; // New field for History
 
   WorkoutSessionModel({
     required this.id,
@@ -21,6 +22,7 @@ class WorkoutSessionModel {
     required this.durationMinutes,
     required this.calories,
     required this.intensity,
+    this.completedExercises = const [],
   });
 
   TimeOfDay get startTime => TimeOfDay(hour: startTimeMinutes ~/ 60, minute: startTimeMinutes % 60);
@@ -37,6 +39,7 @@ class WorkoutSessionModel {
     'durationMinutes': durationMinutes,
     'calories': calories,
     'intensity': intensity,
+    'completedExercises': completedExercises,
   };
 
   factory WorkoutSessionModel.fromJson(Map<String, dynamic> json) {
@@ -50,6 +53,9 @@ class WorkoutSessionModel {
       durationMinutes: json['durationMinutes'],
       calories: json['calories'],
       intensity: json['intensity'] ?? 'High',
+      completedExercises: json['completedExercises'] != null 
+          ? List<Map<String, dynamic>>.from(json['completedExercises']) 
+          : [],
     );
   }
 }

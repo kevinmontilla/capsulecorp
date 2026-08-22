@@ -5,8 +5,12 @@ import 'package:capsule_corp_training/presentation/screens/home_screen.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/date_symbol_data_local.dart';
 import 'firebase_options.dart';
 import 'package:capsule_corp_training/presentation/providers/theme_provider.dart';
+import 'package:capsule_corp_training/presentation/screens/onboarding_view.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 
 void main() async {
   try {
@@ -14,6 +18,7 @@ void main() async {
     // Show splash immediately to indicate Dart is running
     runApp(const LoadingScreen());
     
+    await initializeDateFormatting('es', null);
     await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
     
     await StorageService().init();
@@ -30,18 +35,69 @@ class LoadingScreen extends StatelessWidget {
   const LoadingScreen({super.key});
   @override
   Widget build(BuildContext context) {
-    return const MaterialApp(
+    return MaterialApp(
       debugShowCheckedModeBanner: false,
       home: Scaffold(
-        backgroundColor: Colors.black,
+        backgroundColor: const Color(0xFF1A1C23), // Deep dark slate
         body: Center(
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              CircularProgressIndicator(color: Color(0xFF4CAF50)), // Capsule Green
-              SizedBox(height: 20),
-              Text("INICIALIZANDO SISTEMAS...", style: TextStyle(color: Colors.white, fontFamily: 'monospace')),
-            ],
+          child: TweenAnimationBuilder(
+            tween: Tween<double>(begin: 0.0, end: 1.0),
+            duration: const Duration(milliseconds: 1500),
+            curve: Curves.easeOut,
+            builder: (context, value, child) {
+              return Opacity(
+                opacity: value,
+                child: Transform.scale(
+                  scale: 0.9 + (0.1 * value),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      // Capsule Logo
+                      Container(
+                        width: 80,
+                        height: 80,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          border: Border.all(color: const Color(0xFFF26C0D), width: 2),
+                          boxShadow: [
+                            BoxShadow(
+                              color: const Color(0xFFF26C0D).withValues(alpha: 0.3 * value), 
+                              blurRadius: 30 * value, 
+                              spreadRadius: 2
+                            )
+                          ]
+                        ),
+                        child: const Center(
+                          child: Icon(Icons.science, color: Color(0xFFF26C0D), size: 40),
+                        ),
+                      ),
+                      const SizedBox(height: 40),
+                      // Text
+                      const Text(
+                        "CAPSULE CORP",
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 18,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: 10,
+                        ),
+                      ),
+                      const SizedBox(height: 24),
+                      // Sleek Loader
+                      SizedBox(
+                        width: 120,
+                        child: LinearProgressIndicator(
+                          backgroundColor: Colors.white.withValues(alpha: 0.1),
+                          valueColor: const AlwaysStoppedAnimation<Color>(Color(0xFFF26C0D)),
+                          minHeight: 2,
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      )
+                    ],
+                  ),
+                ),
+              );
+            },
           ),
         ),
       ),
@@ -93,7 +149,51 @@ class CapsuleCorpApp extends ConsumerWidget {
       theme: AppTheme.lightTheme,
       darkTheme: AppTheme.darkTheme,
       themeMode: themeMode,
-      home: const HomeScreen(),
+      localizationsDelegates: const [
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
+      supportedLocales: const [
+        Locale('es', 'ES'), // Spanish
+      ],
+      home: const InitialScreenWrapper(),
+    );
+  }
+}
+
+class InitialScreenWrapper extends StatefulWidget {
+  const InitialScreenWrapper({super.key});
+  @override
+  State<InitialScreenWrapper> createState() => _InitialScreenWrapperState();
+}
+
+class _InitialScreenWrapperState extends State<InitialScreenWrapper> {
+  bool _isCompleted = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _isCompleted = StorageService().getBool('profile_completed') ?? false;
+    
+    // Auto-navigate if profile is synced from cloud
+    SyncService().onSyncUpdate.listen((key) {
+       if (key == 'profile_completed') {
+          final val = StorageService().getBool('profile_completed') ?? false;
+          if (val && !_isCompleted) {
+             if (mounted) setState(() => _isCompleted = true);
+          }
+       }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_isCompleted) return const HomeScreen();
+    return OnboardingView(
+      onComplete: () {
+        setState(() => _isCompleted = true);
+      }
     );
   }
 }

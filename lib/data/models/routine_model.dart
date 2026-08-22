@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../core/services/storage_service.dart';
+import '../../core/services/sync_service.dart';
 import 'dart:convert';
 
 class RoutineModel {
@@ -10,6 +11,7 @@ class RoutineModel {
   final TimeOfDay startTime;
   final int durationMinutes;
   final List<int> repeatDays; // 1=Mon, 7=Sun
+  final List<RoutineExercise> exercises;
 
   RoutineModel({
     required this.id,
@@ -19,6 +21,7 @@ class RoutineModel {
     required this.startTime,
     required this.durationMinutes,
     required this.repeatDays,
+    this.exercises = const [],
   });
 
   Map<String, dynamic> toJson() => {
@@ -29,6 +32,7 @@ class RoutineModel {
     'startTime': '${startTime.hour}:${startTime.minute}',
     'durationMinutes': durationMinutes,
     'repeatDays': repeatDays,
+    'exercises': exercises.map((e) => e.toJson()).toList(),
   };
 
   factory RoutineModel.fromJson(Map<String, dynamic> json) {
@@ -41,51 +45,55 @@ class RoutineModel {
       startTime: TimeOfDay(hour: int.parse(t[0]), minute: int.parse(t[1])),
       durationMinutes: json['durationMinutes'],
       repeatDays: List<int>.from(json['repeatDays']),
+      exercises: json['exercises'] != null ? (json['exercises'] as List).map((e) => RoutineExercise.fromJson(e)).toList() : [],
     );
   }
 }
 
-class AgendaRepository {
-  static const String KEY_ROUTINES = 'routines_v1';
-  
-  // Singleton caching
-  static List<RoutineModel>? _cachedRoutines;
+class RoutineExercise {
+  final String id; // Unique ID for this specific instance
+  final String exerciseId; // ID from the dataset
+  final String name; // Cached name for quick rendering
+  final String muscleGroup;
+  final String type; // 'reps' or 'time'
+  final int targetSets;
+  final int targetReps; // 0 means 'al fallo'
+  final int targetDurationSeconds;
 
-  List<RoutineModel> getAllRoutines() {
-    if (_cachedRoutines != null) return _cachedRoutines!;
-    
-    final jsonStr = StorageService().getString(KEY_ROUTINES);
-    if (jsonStr == null) return [];
-    
-    try {
-      final List<dynamic> decoded = jsonDecode(jsonStr);
-      _cachedRoutines = decoded.map((e) => RoutineModel.fromJson(e)).toList();
-      return _cachedRoutines!;
-    } catch (e) {
-      return [];
-    }
-  }
+  RoutineExercise({
+    required this.id,
+    required this.exerciseId,
+    required this.name,
+    this.muscleGroup = 'Mixed',
+    required this.type,
+    this.targetSets = 0,
+    this.targetReps = 0,
+    this.targetDurationSeconds = 0,
+  });
 
-  Future<void> saveRoutine(RoutineModel routine) async {
-    final list = getAllRoutines();
-    final index = list.indexWhere((r) => r.id == routine.id);
-    if (index >= 0) {
-      list[index] = routine;
-    } else {
-      list.add(routine);
-    }
-    await _persistRoutines(list);
-  }
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'exerciseId': exerciseId,
+    'name': name,
+    'muscleGroup': muscleGroup,
+    'type': type,
+    'targetSets': targetSets,
+    'targetReps': targetReps,
+    'targetDurationSeconds': targetDurationSeconds,
+  };
 
-  Future<void> deleteRoutine(String id) async {
-    final list = getAllRoutines();
-    list.removeWhere((r) => r.id == id);
-    await _persistRoutines(list);
-  }
-
-  Future<void> _persistRoutines(List<RoutineModel> list) async {
-    _cachedRoutines = list;
-    final jsonStr = jsonEncode(list.map((e) => e.toJson()).toList());
-    await StorageService().setString(KEY_ROUTINES, jsonStr);
+  factory RoutineExercise.fromJson(Map<String, dynamic> json) {
+    return RoutineExercise(
+      id: json['id'] ?? '',
+      exerciseId: json['exerciseId'] ?? '',
+      name: json['name'] ?? '',
+      muscleGroup: json['muscleGroup'] ?? 'Mixed',
+      type: json['type'] ?? 'reps',
+      targetSets: json['targetSets'] ?? 0,
+      targetReps: json['targetReps'] ?? 0,
+      targetDurationSeconds: json['targetDurationSeconds'] ?? 0,
+    );
   }
 }
+
+

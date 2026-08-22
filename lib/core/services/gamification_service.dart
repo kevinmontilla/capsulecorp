@@ -15,14 +15,9 @@ class GamificationService {
   // --- Core Stats ---
 
   double getPowerLevel() {
-    // Formula: 
-    // Base 500
-    // + (Total Sessions * 100)
-    // + (Total Minutes / 10)
-    // + (Consistency Streak * 50)
-    
+    final now = DateTime.now();
     final sessions = _workoutRepo.getAll();
-    double power = 500;
+    double power = 0;
     
     power += sessions.length * 100;
     
@@ -31,39 +26,202 @@ class GamificationService {
 
     int streak = getCurrentStreak();
     power += streak * 50;
+
+    // Nutrition bonus (10 power per weight log, max 300)
+    final weightLogStr = _storage.getString('weight_log_v1');
+    if (weightLogStr != null) {
+      try {
+        final List<dynamic> weightLogs = jsonDecode(weightLogStr);
+        double bonus = weightLogs.length * 10.0;
+        if (bonus > 300) bonus = 300;
+        power += bonus;
+      } catch (_) {}
+    }
     
-    // Cap at 9000 initially to allow "It's over 9000!" moment later? 
-    // Just kidding, let it grow.
-    return power;
+    // Apply Decay
+    if (sessions.isNotEmpty) {
+      sessions.sort((a, b) => a.date.compareTo(b.date));
+      final lastSession = sessions.last;
+      final daysSinceLast = now.difference(lastSession.date).inDays;
+      if (daysSinceLast > 3) {
+        power -= (daysSinceLast - 3) * 50;
+      }
+    }
+    
+    return power < 0 ? 0 : power;
+  }
+
+  Map<String, double> getPowerBreakdown() {
+    final now = DateTime.now();
+    final sessions = _workoutRepo.getAll();
+    double sessionsPower = sessions.length * 100.0;
+    int totalMinutes = sessions.fold(0, (sum, s) => sum + s.durationMinutes);
+    double minutesPower = totalMinutes / 10.0;
+    double streakPower = getCurrentStreak() * 50.0;
+    
+    double nutritionPower = 0.0;
+    final weightLogStr = _storage.getString('weight_log_v1');
+    if (weightLogStr != null) {
+      try {
+        final List<dynamic> weightLogs = jsonDecode(weightLogStr);
+        nutritionPower = weightLogs.length * 10.0;
+        if (nutritionPower > 300) nutritionPower = 300;
+      } catch (_) {}
+    }
+    
+    double decayPower = 0.0;
+    if (sessions.isNotEmpty) {
+      sessions.sort((a, b) => a.date.compareTo(b.date));
+      final lastSession = sessions.last;
+      final daysSinceLast = now.difference(lastSession.date).inDays;
+      if (daysSinceLast > 3) {
+        decayPower = (daysSinceLast - 3) * 50.0;
+      }
+    }
+    
+    return {
+      'Sesiones Completadas': sessionsPower,
+      'Tiempo Entrenado': minutesPower,
+      'Racha Actual': streakPower,
+      'Registros Físicos': nutritionPower,
+      'Penalización por Inactividad': -decayPower,
+    };
+  }
+
+  List<Map<String, dynamic>> getPowerEvents() {
+    final List<Map<String, dynamic>> events = [];
+    final sessions = _workoutRepo.getAll();
+    
+    for (var s in sessions) {
+      events.add({
+        'date': s.date,
+        'title': 'Entrenamiento Completado',
+        'points': 100.0,
+      });
+      if (s.durationMinutes > 0) {
+        events.add({
+          'date': s.date.add(const Duration(minutes: 1)),
+          'title': 'Tiempo (${s.durationMinutes} min)',
+          'points': s.durationMinutes / 10.0,
+        });
+      }
+    }
+
+    final weightLogStr = _storage.getString('weight_log_v1');
+    if (weightLogStr != null) {
+      try {
+        final List<dynamic> weightLogs = jsonDecode(weightLogStr);
+        for (var w in weightLogs) {
+          events.add({
+            'date': DateTime.parse(w['date']),
+            'title': 'Registro de Peso',
+            'points': 10.0,
+          });
+        }
+      } catch (_) {}
+    }
+
+    events.sort((a, b) => (b['date'] as DateTime).compareTo(a['date'] as DateTime));
+    return events;
+  }
+
+  List<double> getPowerLevelHistory() {
+    final now = DateTime.now();
+    List<double> history = [];
+    // Last 6 months
+    for (int i = 5; i >= 0; i--) {
+      // Last day of that month
+      final date = DateTime(now.year, now.month - i + 1, 0, 23, 59, 59); 
+      double p = _calculatePowerAt(date);
+      history.add(p);
+    }
+    return history;
+  }
+
+  List<double> getPowerLevelHistoryWeekly() {
+    final now = DateTime.now();
+    List<double> history = [];
+    // Last 6 weeks
+    for (int i = 5; i >= 0; i--) {
+      final date = now.subtract(Duration(days: i * 7));
+      double p = _calculatePowerAt(date);
+      history.add(p);
+    }
+    return history;
+  }
+
+  double _calculatePowerAt(DateTime targetDate) {
+    final sessions = _workoutRepo.getAll().where((s) => s.date.isBefore(targetDate) || s.date.isAtSameMomentAs(targetDate)).toList();
+    double power = 0;
+    power += sessions.length * 100;
+    int totalMinutes = sessions.fold(0, (sum, s) => sum + s.durationMinutes);
+    power += totalMinutes / 10;
+    
+    // Power Decay: Penalize for days of inactivity
+    if (sessions.isNotEmpty) {
+      sessions.sort((a, b) => a.date.compareTo(b.date));
+      final lastSession = sessions.last;
+      final daysSinceLast = targetDate.difference(lastSession.date).inDays;
+      if (daysSinceLast > 3) {
+        // Start decaying after 3 days of rest
+        power -= (daysSinceLast - 3) * 50;
+      }
+    }
+    
+    return power < 0 ? 0 : power; // Minimum power is 0
+  }
+
+  String getPowerLevelTrend() {
+    final now = DateTime.now();
+    final endOfLastMonth = DateTime(now.year, now.month, 0, 23, 59, 59);
+    double lastMonthPower = _calculatePowerAt(endOfLastMonth);
+    double currentPower = getPowerLevel(); // includes streak
+
+    if (lastMonthPower == 0) {
+       if (currentPower > 0) return "+100%";
+       return "0%";
+    }
+    
+    double percent = ((currentPower - lastMonthPower) / lastMonthPower) * 100;
+    if (percent >= 0) return "+${percent.toStringAsFixed(0)}%";
+    return "${percent.toStringAsFixed(0)}%";
+  }
+
+  String getPowerLevelTrendWeekly() {
+    final now = DateTime.now();
+    final endOfLastWeek = now.subtract(Duration(days: 7));
+    double lastWeekPower = _calculatePowerAt(endOfLastWeek);
+    double currentPower = getPowerLevel(); 
+
+    if (lastWeekPower == 0) {
+       if (currentPower > 0) return "+100%";
+       return "0%";
+    }
+    
+    double percent = ((currentPower - lastWeekPower) / lastWeekPower) * 100;
+    if (percent >= 0) return "+${percent.toStringAsFixed(0)}%";
+    return "${percent.toStringAsFixed(0)}%";
   }
 
   int getCurrentStreak() {
-    // Simple logic: Check days back from today
     int streak = 0;
     final now = DateTime.now();
     
     // Check up to 365 days back
     for (int i = 0; i < 365; i++) {
        final date = now.subtract(Duration(days: i));
-       final dayOfWeek = date.weekday; // 1-7
        
-       // 1. Check if we used the Home Screen buttons (simple status)
-       // Note: Current storage uses 'day_status_X' where X is weekday 1-7.
-       // This resets every week, so it's not good for long streaks.
-       // We need a better persistence for daily logs if we want long streaks.
-       // BUT, we can check WorkoutRepository for sessions on that date.
-       
+       // 1. Check WorkoutRepository for sessions
        final hasSession = _workoutRepo.getForDate(date).isNotEmpty;
        
-       // For "Rest" status, we don't have a repo history yet (only weekly reset status).
-       // PHASE 4 ENHANCEMENT: We should probably log "Rest" days permanently too? 
-       // For now, let's rely on Workout Sessions for streak.
+       // 2. Check Storage for explicit Rest Day
+       final dayKey = 'day_status_${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
+       final isRestDay = _storage.getInt(dayKey) == 2;
        
-       if (hasSession) {
+       if (hasSession || isRestDay) {
          streak++;
        } else {
-         // Allow 1 day gap? Or strict? 
-         // If it's today and no session yet, don't break streak from yesterday.
+         // If it's today and no session/rest yet, don't break streak from yesterday.
          if (i == 0) continue;
          
          break; // Streak broken
@@ -91,9 +249,9 @@ class GamificationService {
   // --- Actions ---
 
   Future<void> logRestDay() async {
-    // For now, we still use the weekly status
-    final today = DateTime.now().weekday;
-    await _storage.setInt('day_status_$today', 2);
+    final now = DateTime.now();
+    final todayKey = 'day_status_${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+    await _storage.setInt(todayKey, 2);
     // TODO: Persist rest days in a dedicated 'RestRepository' for long-term tracking
   }
 

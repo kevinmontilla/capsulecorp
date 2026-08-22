@@ -1,9 +1,11 @@
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'dart:convert';
+import 'dart:async';
 import 'package:intl/intl.dart';
 import '../../core/config/theme/app_colors.dart';
 import '../../core/services/storage_service.dart';
+import '../../core/services/sync_service.dart';
 
 // --- Model ---
 class WeightEntry {
@@ -27,7 +29,8 @@ class WeightEntry {
 }
 
 class WeightTrackerView extends StatefulWidget {
-  const WeightTrackerView({super.key});
+  final VoidCallback? onBack;
+  const WeightTrackerView({super.key, this.onBack});
 
   @override
   State<WeightTrackerView> createState() => _WeightTrackerViewState();
@@ -36,11 +39,27 @@ class WeightTrackerView extends StatefulWidget {
 class _WeightTrackerViewState extends State<WeightTrackerView> {
   List<WeightEntry> _entries = [];
   bool _isCollapsed = false;
+  double? _targetWeight;
+
+  late StreamSubscription<String> _syncSub;
 
   @override
   void initState() {
     super.initState();
+    _targetWeight = StorageService().getDouble('user_target_weight');
     _loadData();
+    
+    _syncSub = SyncService().onSyncUpdate.listen((key) {
+      if (key == 'weight_log_v1') {
+        if (mounted) _loadData();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _syncSub.cancel();
+    super.dispose();
   }
 
   void _loadData() {
@@ -72,26 +91,31 @@ class _WeightTrackerViewState extends State<WeightTrackerView> {
     StorageService().setString('weight_log_v1', jsonStr);
   }
 
-  void _addEntry(double weight) {
+  void _addEntry(double weight, {DateTime? date}) {
+    final newEntry = WeightEntry(
+      id: DateTime.now().millisecondsSinceEpoch.toString(),
+      date: date ?? DateTime.now(),
+      weight: weight,
+    );
     setState(() {
-      _entries.add(WeightEntry(
-        id: DateTime.now().millisecondsSinceEpoch.toString(),
-        date: DateTime.now(),
-        weight: weight,
-      ));
+      _entries.add(newEntry);
       _entries.sort((a, b) => a.date.compareTo(b.date));
     });
     _saveData();
+    SyncService().pushWeightLog(newEntry.toJson());
   }
 
-  void _editEntry(WeightEntry entry, double newWeight) {
+  void _editEntry(WeightEntry entry, double newWeight, DateTime newDate) {
+    final newEntry = WeightEntry(id: entry.id, date: newDate, weight: newWeight);
     setState(() {
       final index = _entries.indexWhere((e) => e.id == entry.id);
       if (index != -1) {
-        _entries[index] = WeightEntry(id: entry.id, date: entry.date, weight: newWeight);
+        _entries[index] = newEntry;
+        _entries.sort((a, b) => a.date.compareTo(b.date));
       }
     });
     _saveData();
+    SyncService().pushWeightLog(newEntry.toJson());
   }
 
   void _deleteEntry(String id) {
@@ -99,56 +123,206 @@ class _WeightTrackerViewState extends State<WeightTrackerView> {
         _entries.removeWhere((e) => e.id == id);
     });
     _saveData();
+    SyncService().deleteWeightLog(id);
   }
 
   void _showEditWeightDialog(WeightEntry entry) {
     final controller = TextEditingController(text: entry.weight.toString());
+    DateTime selectedDate = entry.date;
+
     showDialog(
       context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: Theme.of(context).cardColor,
-        title: Text('EDITAR PESO', style: TextStyle(color: Theme.of(context).textTheme.bodyLarge?.color, fontWeight: FontWeight.bold)),
-        content: TextField(
-          controller: controller,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          style: const TextStyle(color: Colors.white, fontSize: 24),
-          textAlign: TextAlign.center,
-          decoration: const InputDecoration(
-            hintText: '00.0', 
-            hintStyle: TextStyle(color: Colors.grey),
-            suffixText: 'kg',
-            suffixStyle: TextStyle(color: AppColors.primary)
-          ),
-        ),
-        actions: [
-          TextButton(onPressed: () {
-             _deleteEntry(entry.id);
-             Navigator.pop(context);
-          }, child: const Text('ELIMINAR', style: TextStyle(color: Colors.red))),
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('CANCELAR', style: TextStyle(color: Colors.grey))),
-          TextButton(onPressed: () {
-            final val = double.tryParse(controller.text);
-            if (val != null) {
-              _editEntry(entry, val);
-              Navigator.pop(context);
-            }
-          }, child: const Text('ACTUALIZAR', style: TextStyle(color: AppColors.primary, fontWeight: FontWeight.bold))),
-        ],
-      ),
+      builder: (context) {
+        return StatefulBuilder(
+          builder: (context, setStateDialog) {
+            return AlertDialog(
+              backgroundColor: Theme.of(context).cardColor,
+              title: Text('EDITAR PESO', style: TextStyle(color: Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black, fontWeight: FontWeight.bold)),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextField(
+                    controller: controller,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    style: TextStyle(color: Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black, fontSize: 24),
+                    textAlign: TextAlign.center,
+                    decoration: const InputDecoration(
+                      hintText: '00.0', 
+                      hintStyle: TextStyle(color: Colors.grey),
+                      suffixText: 'kg',
+                      suffixStyle: TextStyle(color: AppColors.primary)
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  InkWell(
+                    onTap: () async {
+                      final picked = await showDatePicker(
+                        context: context,
+                        initialDate: selectedDate,
+                        firstDate: DateTime(2000),
+                        lastDate: DateTime.now(),
+                        builder: (context, child) {
+                          return Theme(
+                            data: Theme.of(context).copyWith(
+                              colorScheme: const ColorScheme.dark(
+                                primary: AppColors.primary,
+                                onPrimary: Colors.white,
+                                surface: Color(0xFF231810),
+                                onSurface: Colors.white,
+                              ),
+                            ),
+                            child: child!,
+                          );
+                        },
+                      );
+                      if (picked != null) {
+                        setStateDialog(() => selectedDate = picked);
+                      }
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
+                      decoration: BoxDecoration(
+                        color: Theme.of(context).dividerColor.withOpacity(0.1),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          const Icon(Icons.calendar_today, color: AppColors.primary, size: 16),
+                          const SizedBox(width: 8),
+                          Text(
+                            DateFormat('dd MMM yyyy').format(selectedDate),
+                            style: TextStyle(color: Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              actions: [
+                TextButton(onPressed: () {
+                   _deleteEntry(entry.id);
+                   Navigator.pop(context);
+                }, child: const Text('ELIMINAR', style: TextStyle(color: Colors.red))),
+                TextButton(onPressed: () => Navigator.pop(context), child: const Text('CANCELAR', style: TextStyle(color: Colors.grey))),
+                TextButton(onPressed: () {
+                  final val = double.tryParse(controller.text);
+                  if (val != null) {
+                    _editEntry(entry, val, selectedDate);
+                    Navigator.pop(context);
+                  }
+                }, child: const Text('ACTUALIZAR', style: TextStyle(color: AppColors.primary, fontWeight: FontWeight.bold))),
+              ],
+            );
+          }
+        );
+      }
     );
   }
 
   void _showAddWeightDialog() {
     final controller = TextEditingController();
+    DateTime selectedDate = DateTime.now();
+
+    showDialog(
+      context: context,
+      builder: (context) {
+        return StatefulBuilder(
+          builder: (context, setStateDialog) {
+            return AlertDialog(
+              backgroundColor: Theme.of(context).cardColor,
+              title: Text('REGISTRAR PESO', style: TextStyle(color: Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black, fontWeight: FontWeight.bold)),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextField(
+                    controller: controller,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    style: TextStyle(color: Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black, fontSize: 24),
+                    textAlign: TextAlign.center,
+                    decoration: const InputDecoration(
+                      hintText: '00.0', 
+                      hintStyle: TextStyle(color: Colors.grey),
+                      suffixText: 'kg',
+                      suffixStyle: TextStyle(color: AppColors.primary)
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  InkWell(
+                    onTap: () async {
+                      final picked = await showDatePicker(
+                        context: context,
+                        initialDate: selectedDate,
+                        firstDate: DateTime(2000),
+                        lastDate: DateTime.now(),
+                        builder: (context, child) {
+                          return Theme(
+                            data: Theme.of(context).copyWith(
+                              colorScheme: const ColorScheme.dark(
+                                primary: AppColors.primary,
+                                onPrimary: Colors.white,
+                                surface: Color(0xFF231810),
+                                onSurface: Colors.white,
+                              ),
+                            ),
+                            child: child!,
+                          );
+                        },
+                      );
+                      if (picked != null) {
+                        setStateDialog(() => selectedDate = picked);
+                      }
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
+                      decoration: BoxDecoration(
+                        color: Theme.of(context).dividerColor.withOpacity(0.1),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          const Icon(Icons.calendar_today, color: AppColors.primary, size: 16),
+                          const SizedBox(width: 8),
+                          Text(
+                            DateFormat('dd MMM yyyy').format(selectedDate),
+                            style: TextStyle(color: Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(context), child: const Text('CANCELAR', style: TextStyle(color: Colors.grey))),
+                TextButton(onPressed: () {
+                  final val = double.tryParse(controller.text);
+                  if (val != null) {
+                    _addEntry(val, date: selectedDate);
+                    Navigator.pop(context);
+                  }
+                }, child: const Text('GUARDAR', style: TextStyle(color: AppColors.primary, fontWeight: FontWeight.bold))),
+              ],
+            );
+          }
+        );
+      }
+    );
+  }
+
+  void _showTargetWeightDialog() {
+    final controller = TextEditingController(text: _targetWeight?.toString() ?? '');
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
         backgroundColor: Theme.of(context).cardColor,
-        title: Text('REGISTRAR PESO', style: TextStyle(color: Theme.of(context).textTheme.bodyLarge?.color, fontWeight: FontWeight.bold)),
+        title: Text('OBJETIVO DE PESO', style: TextStyle(color: Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black, fontWeight: FontWeight.bold)),
         content: TextField(
           controller: controller,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          style: const TextStyle(color: Colors.white, fontSize: 24),
+          style: TextStyle(color: Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black, fontSize: 24),
           textAlign: TextAlign.center,
           decoration: const InputDecoration(
             hintText: '00.0', 
@@ -158,11 +332,17 @@ class _WeightTrackerViewState extends State<WeightTrackerView> {
           ),
         ),
         actions: [
+          TextButton(onPressed: () {
+             StorageService().remove('user_target_weight');
+             setState(() => _targetWeight = null);
+             Navigator.pop(context);
+          }, child: const Text('BORRAR', style: TextStyle(color: Colors.red))),
           TextButton(onPressed: () => Navigator.pop(context), child: const Text('CANCELAR', style: TextStyle(color: Colors.grey))),
           TextButton(onPressed: () {
             final val = double.tryParse(controller.text);
             if (val != null) {
-              _addEntry(val);
+              StorageService().setDouble('user_target_weight', val);
+              setState(() => _targetWeight = val);
               Navigator.pop(context);
             }
           }, child: const Text('GUARDAR', style: TextStyle(color: AppColors.primary, fontWeight: FontWeight.bold))),
@@ -173,25 +353,47 @@ class _WeightTrackerViewState extends State<WeightTrackerView> {
 
   @override
   Widget build(BuildContext context) {
-    final timelineMaxHeight = MediaQuery.of(context).size.height * 0.65;
 
-    return SingleChildScrollView(
-      child: Column(
-        children: [
-          // Header Controls
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 16),
-            child: _TimelineControls(
-              isCollapsed: _isCollapsed,
-              onCollapse: () => setState(() => _isCollapsed = true),
-              onExpand: () => setState(() => _isCollapsed = false),
+    return Scaffold(
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        leading: IconButton(
+          icon: const Icon(Icons.close, color: AppColors.primary),
+          tooltip: 'Cerrar',
+          onPressed: () {
+            if (widget.onBack != null) {
+              widget.onBack!();
+            } else {
+              Navigator.pop(context);
+            }
+          },
+        ),
+        title: const Text('HISTORIAL DE PESO', style: TextStyle(color: AppColors.primary, fontSize: 14, letterSpacing: 1.5, fontWeight: FontWeight.bold)),
+        centerTitle: true,
+        actions: [
+          IconButton(
+            icon: Icon(Icons.flag, color: _targetWeight != null ? AppColors.capsuleGreen : Colors.grey),
+            tooltip: 'Establecer Objetivo',
+            onPressed: _showTargetWeightDialog,
+          )
+        ],
+      ),
+      body: SingleChildScrollView(
+        child: Column(
+          children: [
+            // Header Controls
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 16),
+              child: _TimelineControls(
+                isCollapsed: _isCollapsed,
+                onCollapse: () => setState(() => _isCollapsed = true),
+                onExpand: () => setState(() => _isCollapsed = false),
+              ),
             ),
-          ),
 
-          SizedBox(
-            height: timelineMaxHeight,
-             // Center the internal scrollable area so edges allow global scrolling
-            child: Center(
+            Center(
               child: SizedBox(
                 width: 260, // Restricted width for the active timeline "touch zone"
                 child: _WeightTimelineItems(
@@ -202,12 +404,15 @@ class _WeightTrackerViewState extends State<WeightTrackerView> {
                 ),
               ),
             ),
-          ),
-          
-          const SizedBox(height: 16),
-          _WeightLogChart(entries: _entries),
-          const SizedBox(height: 100),
-        ],
+            
+            const SizedBox(height: 16),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 24.0),
+              child: _WeightLogChart(entries: _entries, targetWeight: _targetWeight),
+            ),
+            const SizedBox(height: 140),
+          ],
+        ),
       ),
     );
   }
@@ -225,25 +430,12 @@ class _TimelineControls extends StatelessWidget {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        if (isCollapsed)
-          IconButton(
-            onPressed: onExpand, 
-            icon: const Icon(Icons.undo, color: AppColors.primary),
-            tooltip: "Show All History",
-          )
-        else
-          const SizedBox(width: 48), // Spacer
-          
         const Text("LÍNEA DE TIEMPO", style: TextStyle(color: Colors.grey, letterSpacing: 2, fontSize: 10, fontWeight: FontWeight.bold)),
-
-        if (!isCollapsed)
-           IconButton(
-            onPressed: onCollapse,
-            icon: const Icon(Icons.keyboard_arrow_up, color: AppColors.primary),
-            tooltip: "Collapse View",
-          )
-        else
-           const SizedBox(width: 48),
+        TextButton.icon(
+          onPressed: isCollapsed ? onExpand : onCollapse,
+          icon: Icon(isCollapsed ? Icons.unfold_more : Icons.unfold_less, color: AppColors.primary, size: 16),
+          label: Text(isCollapsed ? "EXPANDIR" : "COLAPSAR", style: const TextStyle(color: AppColors.primary, fontSize: 10, fontWeight: FontWeight.bold)),
+        ),
       ],
     );
   }
@@ -267,33 +459,6 @@ class _WeightTimelineItems extends StatefulWidget {
 }
 
 class _WeightTimelineItemsState extends State<_WeightTimelineItems> {
-  final ScrollController _scrollController = ScrollController();
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_scrollController.hasClients) {
-        _scrollController.jumpTo(_scrollController.position.maxScrollExtent);
-      }
-    });
-  }
-  
-  @override
-  void didUpdateWidget(covariant _WeightTimelineItems oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.entries.length > oldWidget.entries.length) {
-       WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (_scrollController.hasClients) {
-            _scrollController.animateTo(
-              _scrollController.position.maxScrollExtent, 
-              duration: const Duration(milliseconds: 300), 
-              curve: Curves.easeOut
-            );
-          }
-       });
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -371,12 +536,10 @@ class _WeightTimelineItemsState extends State<_WeightTimelineItems> {
     items.add(const SizedBox(height: 16));
     items.add(const _StatusText());
     
-    return ScrollConfiguration(
-      behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
-      child: ListView(
-        controller: _scrollController,
-        padding: const EdgeInsets.symmetric(vertical: 20),
-        clipBehavior: Clip.hardEdge,
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
         children: items,
       ),
     );
@@ -411,7 +574,7 @@ class _WeightEntryCard extends StatelessWidget {
           Text('${entry.date.day} ${['ENE', 'FEB', 'MAR', 'ABR', 'MAY', 'JUN', 'JUL', 'AGO', 'SEP', 'OCT', 'NOV', 'DIC'][entry.date.month - 1]} ${entry.date.year}', style: TextStyle(color: Colors.grey[600], fontSize: 10)),
           const SizedBox(height: 4),
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
             decoration: BoxDecoration(
               color: Theme.of(context).cardColor,
               border: Border.all(color: Theme.of(context).dividerColor),
@@ -420,7 +583,7 @@ class _WeightEntryCard extends StatelessWidget {
             ),
             child: Column(
               children: [
-                Text(entry.weight.toStringAsFixed(1), style: TextStyle(color: Theme.of(context).textTheme.bodyLarge?.color, fontSize: 24, fontWeight: FontWeight.bold)),
+                Text(entry.weight.toStringAsFixed(1), style: TextStyle(color: Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black, fontSize: 24, fontWeight: FontWeight.bold)),
                 const Text('kg', style: TextStyle(color: Colors.grey, fontSize: 10)),
               ],
             ),
@@ -462,7 +625,7 @@ class _DifferencePill extends StatelessWidget {
             children: [
               Icon(icon, color: displayColor, size: 12),
               const SizedBox(width: 4),
-              Text(diff.abs().toStringAsFixed(1), style: TextStyle(color: Theme.of(context).textTheme.bodyLarge?.color, fontWeight: FontWeight.bold, fontSize: isTotal ? 16 : 12)),
+              Text(diff.abs().toStringAsFixed(1), style: TextStyle(color: Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black, fontWeight: FontWeight.bold, fontSize: isTotal ? 16 : 12)),
               const SizedBox(width: 2),
               Text('kg', style: TextStyle(color: displayColor, fontSize: 10)),
             ],
@@ -535,7 +698,7 @@ class _InitialWeightCircle extends StatelessWidget {
                 children: [
                   const Text('INICIAL', style: TextStyle(color: Colors.grey, fontSize: 10, letterSpacing: 1.5, fontWeight: FontWeight.bold)),
                   const SizedBox(height: 4),
-                  Text(weight.toStringAsFixed(1), style: TextStyle(color: Theme.of(context).textTheme.bodyLarge?.color, fontSize: 24, fontWeight: FontWeight.bold)),
+                  Text(weight.toStringAsFixed(1), style: TextStyle(color: Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black, fontSize: 24, fontWeight: FontWeight.bold)),
                   const Text('kg', style: TextStyle(color: Colors.grey, fontSize: 10)),
                 ],
               ),
@@ -583,7 +746,7 @@ class _CurrentWeightCircle extends StatelessWidget {
                   children: [
                     const Text('ACTUAL', style: TextStyle(color: AppColors.primary, fontSize: 10, letterSpacing: 1.5, fontWeight: FontWeight.bold)),
                     const SizedBox(height: 4),
-                    Text(weight.toStringAsFixed(1), style: TextStyle(color: Theme.of(context).textTheme.bodyLarge?.color, fontSize: 36, fontWeight: FontWeight.bold)),
+                    Text(weight.toStringAsFixed(1), style: TextStyle(color: Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black, fontSize: 36, fontWeight: FontWeight.bold)),
                     Text('kg', style: TextStyle(color: AppColors.primary.withOpacity(0.8), fontSize: 12)),
                   ],
                 ),
@@ -636,7 +799,7 @@ class _TimelineNode extends StatelessWidget {
 
         Center(
           child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 12.0),
+            padding: const EdgeInsets.symmetric(vertical: 4.0),
             child: child,
           ),
         ),
@@ -721,7 +884,8 @@ class _DashedCirclePainter extends CustomPainter {
 
 class _WeightLogChart extends StatefulWidget {
   final List<WeightEntry> entries;
-  const _WeightLogChart({required this.entries});
+  final double? targetWeight;
+  const _WeightLogChart({required this.entries, this.targetWeight});
 
   @override
   State<_WeightLogChart> createState() => _WeightLogChartState();
@@ -737,7 +901,6 @@ class _WeightLogChartState extends State<_WeightLogChart> {
     // PREPARE DATA
     List<FlSpot> spots = [];
     Map<int, String> xLabels = {};
-    int todayIndex = -1; // Only for weekly
     
     // For % calculation
     double startVal = 0;
@@ -750,8 +913,6 @@ class _WeightLogChartState extends State<_WeightLogChart> {
       final currentMonday = now.subtract(Duration(days: now.weekday - 1));
       final startOfWeek = DateTime(currentMonday.year, currentMonday.month, currentMonday.day);
       final endOfWeek = startOfWeek.add(const Duration(days: 7));
-      
-      todayIndex = now.weekday - 1; // 0=Mon, 6=Sun
 
       Map<int, double> weeklyData = {};
       for (var entry in widget.entries) {
@@ -814,6 +975,38 @@ class _WeightLogChartState extends State<_WeightLogChart> {
       endVal = spots.last.y;
     }
 
+    double minWeight = double.infinity;
+    double maxWeight = double.negativeInfinity;
+    if (spots.isNotEmpty) {
+      for (var spot in spots) {
+        if (spot.y < minWeight) minWeight = spot.y;
+        if (spot.y > maxWeight) maxWeight = spot.y;
+      }
+    }
+    if (widget.targetWeight != null) {
+      if (widget.targetWeight! < minWeight) minWeight = widget.targetWeight!;
+      if (widget.targetWeight! > maxWeight) maxWeight = widget.targetWeight!;
+    }
+    
+    // Fallbacks if no data and no target
+    if (minWeight == double.infinity) minWeight = 0;
+    if (maxWeight == double.negativeInfinity) maxWeight = 100;
+    
+    // Add Padding to Y Axis
+    if (minWeight == maxWeight) {
+      if (minWeight == 0) {
+        maxWeight = 10;
+      } else {
+        minWeight -= 5;
+        maxWeight += 5;
+      }
+    } else {
+      double range = maxWeight - minWeight;
+      minWeight -= range * 0.5;
+      maxWeight += range * 0.5;
+      if (minWeight < 0) minWeight = 0;
+    }
+
     double delta = endVal - startVal;
     // ... rest of chart build
     // I need to provide the REST of the build method which was truncated.
@@ -822,9 +1015,9 @@ class _WeightLogChartState extends State<_WeightLogChart> {
       width: double.infinity,
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
-        color: AppColors.surfaceDark,
+        color: Theme.of(context).cardColor,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.white.withOpacity(0.05)),
+        border: Border.all(color: Theme.of(context).dividerColor),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -839,19 +1032,19 @@ class _WeightLogChartState extends State<_WeightLogChart> {
                    Row(children: [
                      Icon(delta >= 0 ? Icons.arrow_upward : Icons.arrow_downward, color: delta >=0 ? AppColors.capsuleGreen : Colors.red, size: 16),
                      const SizedBox(width: 4),
-                     Text("${delta.abs().toStringAsFixed(1)} kg", style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
+                     Text("${delta.abs().toStringAsFixed(1)} kg", style: TextStyle(color: Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black, fontSize: 16, fontWeight: FontWeight.bold)),
                    ])
                  else
-                   const Text("--", style: TextStyle(color: Colors.white)),
+                   Text("--", style: TextStyle(color: Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black)),
                ]),
                
                // View Toggle
                DropdownButton<int>(
                  value: _viewMode,
-                 dropdownColor: AppColors.surfaceDark,
+                 dropdownColor: Theme.of(context).cardColor,
                  underline: const SizedBox(),
                  icon: const Icon(Icons.arrow_drop_down, color: AppColors.primary),
-                 style: const TextStyle(fontSize: 12, color: Colors.white),
+                 style: TextStyle(fontSize: 12, color: Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black),
                  onChanged: (v) {
                    if (v != null) setState(() => _viewMode = v);
                  },
@@ -866,21 +1059,24 @@ class _WeightLogChartState extends State<_WeightLogChart> {
            
            Container(
              height: 200,
-             margin: const EdgeInsets.only(right: 16),
              child: hasData 
              ? LineChart(
                  LineChartData(
-                   gridData: FlGridData(
-                     show: true, 
-                     drawVerticalLine: false, 
-                     getDrawingHorizontalLine: (v) => FlLine(color: Colors.white.withOpacity(0.05), strokeWidth: 1),
-                   ),
-                   titlesData: FlTitlesData(
-                     leftTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                     rightTitles: AxisTitles(sideTitles: SideTitles(showTitles: true, reservedSize: 30, getTitlesWidget: _rightTitles)),
-                     topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                     bottomTitles: AxisTitles(sideTitles: SideTitles(showTitles: true, getTitlesWidget: (v, m) => _bottomTitles(v, m, xLabels))),
-                   ),
+                    minY: minWeight,
+                    maxY: maxWeight,
+                    minX: _viewMode == 0 ? 0 : 0,
+                    maxX: _viewMode == 0 ? 6 : (spots.isNotEmpty ? spots.length.toDouble() - 1 : 0),
+                    gridData: FlGridData(
+                      show: true, 
+                      drawVerticalLine: false, 
+                      getDrawingHorizontalLine: (v) => FlLine(color: Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black.withOpacity(0.05), strokeWidth: 1),
+                    ),
+                    titlesData: FlTitlesData(
+                      leftTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                      rightTitles: AxisTitles(sideTitles: SideTitles(showTitles: true, reservedSize: 42, getTitlesWidget: _rightTitles)),
+                      topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                      bottomTitles: AxisTitles(sideTitles: SideTitles(showTitles: true, interval: 1, getTitlesWidget: (v, m) => _bottomTitles(v, m, xLabels))),
+                    ),
                    borderData: FlBorderData(show: false),
                    lineBarsData: [
                      LineChartBarData(
@@ -890,13 +1086,24 @@ class _WeightLogChartState extends State<_WeightLogChart> {
                        barWidth: 3,
                        isStrokeCapRound: true,
                        dotData: FlDotData(show: true, getDotPainter: (spot, percent, barData, index) {
-                         return FlDotCirclePainter(radius: 4, color: AppColors.primary, strokeWidth: 2, strokeColor: Colors.white);
+                         return FlDotCirclePainter(radius: 4, color: AppColors.primary, strokeWidth: 2, strokeColor: Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black);
                        }),
                        belowBarData: BarAreaData(show: true, color: AppColors.primary.withOpacity(0.1)),
                      ),
                    ],
-                 ),
-               )
+                     extraLinesData: ExtraLinesData(
+                       horizontalLines: widget.targetWeight != null ? [
+                         HorizontalLine(
+                           y: widget.targetWeight!,
+                           color: AppColors.capsuleGreen.withOpacity(0.5),
+                           strokeWidth: 2,
+                           dashArray: [5, 5],
+                           label: HorizontalLineLabel(show: true, alignment: Alignment.topRight, padding: const EdgeInsets.only(right: 5, bottom: 5), style: const TextStyle(color: AppColors.capsuleGreen, fontSize: 10, fontWeight: FontWeight.bold), labelResolver: (line) => 'OBJETIVO')
+                         )
+                       ] : [],
+                     ),
+                   ),
+                 )
              : const Center(child: Text("Sin datos suficientes", style: TextStyle(color: Colors.grey))),
            ),
         ],
@@ -905,11 +1112,15 @@ class _WeightLogChartState extends State<_WeightLogChart> {
   }
 
   Widget _rightTitles(double value, TitleMeta meta) {
-    return Text(value.toInt().toString(), style: TextStyle(color: Colors.grey[600], fontSize: 10));
+    if (value == meta.max || value == meta.min) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(left: 8.0),
+      child: Text(value.toStringAsFixed(1), style: TextStyle(color: Colors.grey[600], fontSize: 10), softWrap: false),
+    );
   }
 
   Widget _bottomTitles(double value, TitleMeta meta, Map<int, String> labels) {
-    if (labels.containsKey(value.toInt())) {
+    if (value % 1 == 0 && labels.containsKey(value.toInt())) {
       return Padding(
         padding: const EdgeInsets.only(top: 8.0),
         child: Text(labels[value.toInt()]!, style: TextStyle(color: Colors.grey[600], fontSize: 10, fontWeight: FontWeight.bold)),

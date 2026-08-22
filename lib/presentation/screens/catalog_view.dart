@@ -1,0 +1,208 @@
+import 'package:flutter/material.dart';
+import 'dart:convert';
+import 'package:flutter/services.dart';
+import '../../core/config/theme/app_colors.dart';
+import '../../core/services/storage_service.dart';
+import '../widgets/exercise_card.dart';
+
+class CatalogView extends StatefulWidget {
+  final bool isSelectionMode;
+  final Function(Map<String, dynamic>)? onSelect;
+
+  const CatalogView({super.key, this.isSelectionMode = false, this.onSelect});
+
+  @override
+  State<CatalogView> createState() => _CatalogViewState();
+}
+
+class _CatalogViewState extends State<CatalogView> {
+  List<dynamic> _allExercises = [];
+  List<dynamic> _filteredExercises = [];
+  String _searchQuery = '';
+  String _selectedMuscle = 'Todos';
+  bool _isLoading = true;
+
+  List<String> _favorites = [];
+
+  final List<String> _muscleGroups = [
+    'Todos', 'Favoritos', 'Pecho', 'Espalda', 'Espalda Alta', 'Espalda Baja', 'Piernas', 
+    'Cuádriceps', 'Isquiotibiales', 'Glúteos', 'Pantorrillas', 
+    'Hombros', 'Bíceps', 'Tríceps', 'Abdomen', 'Cardio'
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadExercises();
+  }
+
+  Future<void> _loadExercises() async {
+    try {
+      final jsonStr = await rootBundle.loadString('assets/data/exercises_es.json');
+      final decoded = jsonDecode(jsonStr) as List<dynamic>;
+      
+      final favStr = StorageService().getString('favorite_exercises');
+      if (favStr != null) {
+        _favorites = List<String>.from(jsonDecode(favStr));
+      }
+
+      final Map<String, String> reverseTargetMap = {};
+      final Map<String, List<String>> targetMap = {
+         'Pecho': ['pectorals', 'pecho', 'pectorales'],
+         'Espalda': ['espalda', 'espalda alta', 'espalda baja', 'dorsales', 'spine', 'back', 'upper back', 'lower back'],
+         'Piernas': ['cuÃ¡driceps', 'cuadriceps', 'quads', 'isquiotibiales', 'hamstrings', 'glÃºteos', 'gluteos', 'glutes', 'pantorrillas', 'calves', 'aductores', 'adductors', 'piernas', 'legs'],
+         'Hombros': ['hombros', 'deltoides', 'delts', 'shoulders'],
+         'Brazos': ['bÃ­ceps', 'biceps', 'trÃ­ceps', 'triceps', 'brazos', 'arms', 'forearms', 'antebrazos'],
+         'Abdomen': ['abdomen', 'abdominales', 'abs', 'core'],
+         'Cardio': ['cardio', 'cardiovascular']
+      };
+      
+      targetMap.forEach((key, values) {
+        for (var v in values) {
+          reverseTargetMap[v.toLowerCase()] = key;
+        }
+      });
+
+      for (var ex in decoded) {
+        final target = (ex['target'] ?? '').toString().toLowerCase();
+        ex['muscleGroup'] = reverseTargetMap[target] ?? 'Mixto';
+      }
+
+      setState(() {
+        _allExercises = decoded;
+        _filteredExercises = decoded;
+        _isLoading = false;
+      });
+    } catch (e) {
+      print("Error loading exercises: $e");
+      setState(() => _isLoading = false);
+    }
+  }
+
+  void _toggleFavorite(String id) {
+    setState(() {
+      if (_favorites.contains(id)) {
+        _favorites.remove(id);
+      } else {
+        _favorites.add(id);
+      }
+    });
+    StorageService().setString('favorite_exercises', jsonEncode(_favorites));
+    if (_selectedMuscle == 'Favoritos') {
+      _filter();
+    }
+  }
+
+  void _filter() {
+    List<dynamic> results = _allExercises;
+
+    if (_selectedMuscle == 'Favoritos') {
+      results = results.where((e) => _favorites.contains(e['id'].toString())).toList();
+    } else if (_selectedMuscle != 'Todos') {
+       // Since Bíceps/Tríceps are part of Brazos in muscleGroup but have their own filters in the UI
+       if (_selectedMuscle == 'BÃ­ceps') {
+         results = results.where((e) => (e['target'] ?? '').toString().toLowerCase().contains('biceps') || (e['target'] ?? '').toString().toLowerCase().contains('bÃ­ceps')).toList();
+       } else if (_selectedMuscle == 'TrÃ­ceps') {
+         results = results.where((e) => (e['target'] ?? '').toString().toLowerCase().contains('triceps') || (e['target'] ?? '').toString().toLowerCase().contains('trÃ­ceps')).toList();
+       } else {
+         results = results.where((e) {
+           return e['muscleGroup'] == _selectedMuscle;
+         }).toList();
+       }
+    }
+
+    if (_searchQuery.isNotEmpty) {
+      results = results.where((e) {
+        final name = (e['name'] ?? '').toString().toLowerCase();
+        return name.contains(_searchQuery);
+      }).toList();
+    }
+    setState(() {
+      _filteredExercises = results;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final textColor = isDark ? Colors.white : Colors.black;
+
+    return Scaffold(
+      backgroundColor: Colors.transparent,
+      body: Column(
+        children: [
+          const SizedBox(height: 16),
+          // Search & Filter Bar
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16.0),
+            child: Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    style: TextStyle(color: textColor),
+                    decoration: InputDecoration(
+                      hintText: 'Buscar ejercicio...',
+                      hintStyle: TextStyle(color: Colors.grey[500]),
+                      prefixIcon: Icon(Icons.search, color: AppColors.primary),
+                      filled: true,
+                      fillColor: isDark ? const Color(0xFF231810) : Colors.grey[200],
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(30), borderSide: BorderSide.none),
+                    ),
+                    onChanged: (val) {
+                      _searchQuery = val.toLowerCase();
+                      _filter();
+                    },
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  decoration: BoxDecoration(
+                    color: isDark ? const Color(0xFF231810) : Colors.grey[200],
+                    borderRadius: BorderRadius.circular(30),
+                  ),
+                  child: DropdownButtonHideUnderline(
+                    child: DropdownButton<String>(
+                      value: _selectedMuscle,
+                      dropdownColor: isDark ? const Color(0xFF231810) : Colors.white,
+                      icon: const Icon(Icons.filter_list, color: AppColors.primary),
+                      style: TextStyle(color: textColor, fontWeight: FontWeight.bold),
+                      items: _muscleGroups.map((m) => DropdownMenuItem(value: m, child: Text(m))).toList(),
+                      onChanged: (val) {
+                        setState(() { _selectedMuscle = val!; });
+                        _filter();
+                      },
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          
+          // List
+          Expanded(
+            child: _isLoading 
+              ? const Center(child: CircularProgressIndicator(color: AppColors.primary))
+              : _filteredExercises.isEmpty
+                ? const Center(child: Text("No se encontraron ejercicios."))
+                : ListView.builder(
+                    padding: EdgeInsets.only(left: 16, right: 16, top: 8, bottom: widget.onSelect != null ? 24 : 140),
+                    itemCount: _filteredExercises.length,
+                    itemBuilder: (context, index) {
+                      final ex = _filteredExercises[index];
+                      final id = ex['id'].toString();
+                      return ExerciseCard(
+                        exerciseData: ex,
+                        isFavorite: _favorites.contains(id),
+                        onFavoriteToggle: () => _toggleFavorite(id),
+                        onSelect: widget.onSelect != null ? () => widget.onSelect!(ex) : null,
+                      );
+                    },
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+}

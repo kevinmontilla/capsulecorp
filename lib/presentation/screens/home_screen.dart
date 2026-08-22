@@ -1,15 +1,21 @@
 import 'package:flutter/material.dart';
 import 'dart:convert';
+import 'dart:math';
 import '../../core/config/theme/app_colors.dart';
 import '../../core/services/storage_service.dart';
 import '../../core/services/gamification_service.dart';
 import '../../data/repository/workout_repository.dart';
-
+import '../../data/repository/agenda_repository.dart';
+import '../../data/models/routine_model.dart';
 import 'package:capsule_corp_training/presentation/screens/weight_tracker_view.dart';
 import 'package:capsule_corp_training/presentation/screens/stats_view.dart';
 import 'package:capsule_corp_training/presentation/screens/agenda_view.dart';
 import 'package:capsule_corp_training/presentation/screens/profile_view.dart';
 import 'package:capsule_corp_training/presentation/widgets/home_components.dart';
+import 'package:capsule_corp_training/presentation/screens/catalog_view.dart';
+import 'package:capsule_corp_training/presentation/widgets/battle_report_dialog.dart';
+import '../../core/services/sync_service.dart';
+import 'dart:async' as dart_async;
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -49,38 +55,48 @@ class _HomeScreenState extends State<HomeScreen> {
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   color: Theme.of(context).cardColor,
-                  border: Border.all(color: Theme.of(context).dividerColor),
+                  border: Border.all(color: AppColors.primary),
                 ),
-                child: Icon(Icons.science, color: Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black, size: 20),
+                child: const Icon(Icons.science, color: AppColors.primary, size: 20),
               ),
               const SizedBox(width: 12),
-              const Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                   Text('CAPSULE CORP', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900, letterSpacing: 1.5, color: Colors.grey)),
-                   Text('SISTEMA LISTO', style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, letterSpacing: 2.0, color: AppColors.primary)),
-                ],
-              ),
-              const Spacer(),
-              InkWell(
-                onTap: () {
-                  Navigator.of(context).push(MaterialPageRoute(builder: (c) => const ProfileView()));
-                },
-                borderRadius: BorderRadius.circular(20),
-                child: Container(
-                  width: 40, height: 40,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    border: Border.all(color: AppColors.primary.withOpacity(0.5), width: 2),
-                    color: Theme.of(context).cardColor,
-                  ),
-                  child: Center(
-                    child: Text('K', style: TextStyle(fontWeight: FontWeight.bold, color: Theme.of(context).textTheme.bodyLarge?.color, fontSize: 16)),
+                 Column(
+                   crossAxisAlignment: CrossAxisAlignment.start,
+                   mainAxisAlignment: MainAxisAlignment.center,
+                   children: [
+                      Text('CAPSULE CORP', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900, fontStyle: FontStyle.italic, letterSpacing: 1.5, color: Theme.of(context).textTheme.bodyLarge?.color)),
+                      if (SyncService().currentUser?.displayName != null)
+                         Text(SyncService().currentUser!.displayName!.toUpperCase(), style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold, letterSpacing: 1.2, color: AppColors.primary)),
+                   ],
+                 ),
+                const Spacer(),
+                InkWell(
+                  onTap: () {
+                    Navigator.of(context).push(MaterialPageRoute(builder: (c) => const ProfileView()));
+                  },
+                  borderRadius: BorderRadius.circular(20),
+                  child: Container(
+                    width: 40, height: 40,
+                    clipBehavior: Clip.antiAlias,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(color: AppColors.primary.withOpacity(0.5), width: 2),
+                      color: Theme.of(context).cardColor,
+                    ),
+                    child: SyncService().currentUser?.photoURL != null
+                        ? CircleAvatar(
+                            radius: 18,
+                            backgroundImage: NetworkImage(SyncService().currentUser!.photoURL!),
+                            backgroundColor: Colors.transparent,
+                          )
+                      : CircleAvatar(
+                          radius: 18,
+                          backgroundColor: Colors.transparent,
+                          child: Text((SyncService().currentUser?.displayName != null && SyncService().currentUser!.displayName!.isNotEmpty) ? SyncService().currentUser!.displayName![0].toUpperCase() : '?', style: TextStyle(fontWeight: FontWeight.bold, color: Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black, fontSize: 16)),
+                        ),
                   ),
                 ),
-              ),
-            ],
+              ],
           ),
         ),
       ),
@@ -95,8 +111,8 @@ class _HomeScreenState extends State<HomeScreen> {
           mainAxisAlignment: MainAxisAlignment.spaceAround,
           children: [
              _BottomNavItem(icon: Icons.dashboard, label: 'BASE', isActive: _selectedIndex == 0, onTap: () => _onNavigate(0)),
-             _BottomNavItem(icon: Icons.restaurant_menu, label: 'NUTRICIÓN', isActive: _selectedIndex == 1, onTap: () => _onNavigate(1)),
-             _BottomNavItem(icon: Icons.bar_chart, label: 'ESTADÍSTICAS', isActive: _selectedIndex == 2, onTap: () => _onNavigate(2)),
+             _BottomNavItem(icon: Icons.fitness_center, label: 'CATÁLOGO', isActive: _selectedIndex == 4, onTap: () => _onNavigate(4)),
+             _BottomNavItem(icon: Icons.bar_chart, label: 'STAT', isActive: _selectedIndex == 2, onTap: () => _onNavigate(2)),
              _BottomNavItem(icon: Icons.calendar_today, label: 'AGENDA', isActive: _selectedIndex == 3, onTap: () => _onNavigate(3)),
           ],
         ),
@@ -109,11 +125,13 @@ class _HomeScreenState extends State<HomeScreen> {
       case 0:
         return _HubView(onNavigate: _onNavigate, onRefresh: _refreshHub);
       case 1:
-        return const WeightTrackerView();
+        return WeightTrackerView(onBack: () => _onNavigate(0));
       case 2:
-        return const StatsView(); 
+        return StatsView(onNavigate: _onNavigate); 
       case 3:
         return const AgendaView();
+      case 4:
+        return const CatalogView();
       default:
         return _HubView(onNavigate: _onNavigate, onRefresh: _refreshHub);
     }
@@ -131,10 +149,10 @@ class _HubView extends StatelessWidget {
       padding: const EdgeInsets.all(24.0),
       child: Column(
         children: [
-          const ScouterHud(), 
+          ScouterHud(onNavigate: onNavigate), 
            const SizedBox(height: 32),
            ActionCommandCenter(onNavigate: onNavigate, onRefresh: onRefresh),
-           const SizedBox(height: 32),
+           const SizedBox(height: 80),
            WeeklySync(),
            const SizedBox(height: 32),
            const GravityChamberChecklist(),
@@ -183,8 +201,8 @@ class ActionCommandCenter extends StatelessWidget {
   const ActionCommandCenter({super.key, required this.onNavigate, required this.onRefresh});
   @override
   Widget build(BuildContext context) {
-    // Determine status (stubbed for now as GamificationService might be involved)
-    final hasTrained = false; 
+    // Determine status
+    final hasTrained = GamificationService().hasTrainedToday(); 
 
     // Manual date format
     final now = DateTime.now();
@@ -193,8 +211,8 @@ class ActionCommandCenter extends StatelessWidget {
     
     return Column(children: [
         LargeActionCard(
-          title: hasTrained ? 'COMPLETADO' : 'ENTRENAR', 
-          subtitle: 'SIMULACIÓN DE COMBATE', 
+          title: hasTrained ? 'COMPLETADO' : 'INICIAR ENTRENAMIENTO', 
+          subtitle: 'MISIÓN DEL DÍA', 
           icon: hasTrained ? Icons.check_circle : Icons.fitness_center, 
           baseColor: AppColors.primary,
           accentColor: Colors.white,
@@ -203,36 +221,101 @@ class ActionCommandCenter extends StatelessWidget {
             if (hasTrained) {
                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Entrenamiento diario completado.")));
             } else {
-               onNavigate(3); 
-               ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Iniciando Simulación...")));
+               // Load today's routines
+               final repo = AgendaRepository();
+               final todayRoutines = repo.getAllRoutines().where((r) => r.repeatDays.contains(now.weekday)).toList();
+               
+               if (todayRoutines.isEmpty) {
+                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("No tienes misiones programadas para hoy.")));
+               } else {
+                  showDialog(
+                    context: context,
+                    barrierDismissible: false,
+                    builder: (_) => BattleReportDialog(
+                      date: now,
+                      routines: todayRoutines, 
+                      onCompleted: () => onRefresh(),
+                    ),
+                  );
+               }
             }
           },
         ),
         const SizedBox(height: 16),
-        LargeActionCard(
-          title: 'DÍA DE DESCANSO', 
-          subtitle: 'CÁMARA DE RECUPERACIÓN', 
-          icon: Icons.spa, 
-          baseColor: Theme.of(context).cardColor,
-          accentColor: const Color(0xFF2F6DC2),
-          isFilled: false,
-          height: 80,
-          titleFontSize: 20,
-          onTap: () {
-            final now = DateTime.now();
-            final todayKey = 'day_status_${now.year}-${now.month.toString().padLeft(2,'0')}-${now.day.toString().padLeft(2,'0')}';
-            StorageService().setInt(todayKey, 2).then((_) {
-               onRefresh(); 
-               ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Día de Descanso iniciado.")));
-            });
-          },
+        Row(
+          children: [
+            Expanded(
+              child: LargeActionCard(
+                title: 'LIBRE', 
+                subtitle: 'ENTRENAMIENTO LIBRE', 
+                icon: Icons.bolt, 
+                baseColor: Theme.of(context).cardColor,
+                accentColor: AppColors.capsuleGreen,
+                isFilled: false,
+                height: 90,
+                titleFontSize: 16,
+                onTap: () {
+                  // Show Battle Report with empty routines (allows adding ad-hoc)
+                  showDialog(
+                    context: context,
+                    barrierDismissible: false,
+                    builder: (_) => BattleReportDialog(
+                      date: DateTime.now(),
+                      routines: const [], 
+                      isFreeWorkout: true,
+                      onCompleted: () => onRefresh(),
+                    ),
+                  );
+                },
+              ),
+            ),
+            const SizedBox(width: 16),
+            Expanded(
+              child: LargeActionCard(
+                title: 'DESCANSO', 
+                subtitle: 'RECUPERACIÓN', 
+                icon: Icons.spa, 
+                baseColor: Theme.of(context).cardColor,
+                accentColor: const Color(0xFF2F6DC2),
+                isFilled: false,
+                height: 90,
+                titleFontSize: 16,
+                onTap: () {
+                  showDialog(
+                    context: context,
+                    builder: (context) => AlertDialog(
+                      backgroundColor: Theme.of(context).cardColor,
+                      title: Text('¿MARCAR DESCANSO?', style: TextStyle(color: Theme.of(context).textTheme.bodyLarge?.color, fontWeight: FontWeight.bold)),
+                      content: Text('¿Seguro que deseas tomarte el día libre? Esto contará para tu racha de recuperación.', style: TextStyle(color: Theme.of(context).textTheme.bodyLarge?.color)),
+                      actions: [
+                        TextButton(onPressed: () => Navigator.pop(context), child: const Text('CANCELAR', style: TextStyle(color: Colors.grey))),
+                        TextButton(
+                          onPressed: () {
+                            Navigator.pop(context);
+                            final now = DateTime.now();
+                            final todayKey = 'day_status_${now.year}-${now.month.toString().padLeft(2,'0')}-${now.day.toString().padLeft(2,'0')}';
+                            StorageService().setInt(todayKey, 2).then((_) {
+                               onRefresh(); 
+                               ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Día de Descanso iniciado.")));
+                            });
+                          },
+                          child: const Text('CONFIRMAR', style: TextStyle(color: Color(0xFF2F6DC2), fontWeight: FontWeight.bold))
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
         ),
     ]);
   }
 }
 
 class ScouterHud extends StatefulWidget {
-  const ScouterHud({super.key});
+  final Function(int) onNavigate;
+  const ScouterHud({super.key, required this.onNavigate});
 
   @override
   State<ScouterHud> createState() => _ScouterHudState();
@@ -305,15 +388,6 @@ class _ScouterHudState extends State<ScouterHud> with SingleTickerProviderStateM
                   padding: const EdgeInsets.all(24),
                   child: Column(
                     children: [
-                      Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                          // Blinking Icon
-                          FadeTransition(
-                            opacity: _controller,
-                            child: const Icon(Icons.visibility, color: AppColors.capsuleGreen, size: 16)
-                          ),
-                          const SizedBox(width: 8),
-                          const Text('SCOUTER_HUD_V2.1', style: TextStyle(fontFamily: 'monospace', color: AppColors.capsuleGreen, fontSize: 12, letterSpacing: 2)),
-                      ]),
                       const SizedBox(height: 12),
                       Text(powerStr, style: TextStyle(fontSize: 48, fontWeight: FontWeight.bold, color: textColor, height: 1, shadows: [Shadow(color: AppColors.capsuleGreen.withOpacity(isDark?1:0.3), blurRadius: 10)])),
                       const SizedBox(height: 4),
@@ -321,8 +395,14 @@ class _ScouterHudState extends State<ScouterHud> with SingleTickerProviderStateM
                          child: Text('NIVEL DE PODER ACTUAL', textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: isDark ? Colors.grey[400] : Colors.grey[600], fontWeight: FontWeight.bold, letterSpacing: 2))),
                       const SizedBox(height: 16),
                       Row(children: [
-                          Expanded(child: StatBox(label: 'PESO', value: weightStr, unit: 'KG', unitColor: AppColors.primary)),
-                          SizedBox(width: 16),
+                          Expanded(child: StatBox(
+                              label: 'PESO', 
+                              value: weightStr, 
+                              unit: 'KG', 
+                              unitColor: AppColors.primary,
+                              onTap: () => widget.onNavigate(1),
+                          )),
+                          const SizedBox(width: 16),
                           Expanded(child: StatBox(label: 'RACHA', value: streak.toString(), unit: 'DÍAS', unitColor: AppColors.capsuleGreen)),
                       ])
                     ],
@@ -332,8 +412,6 @@ class _ScouterHudState extends State<ScouterHud> with SingleTickerProviderStateM
             ),
           ),
         ),
-        Positioned(top: -1, right: -1, child: CustomPaint(size: const Size(20, 20), painter: _CornerPainter(isTopRight: true, color: cornerColor))),
-        Positioned(bottom: -1, left: -1, child: CustomPaint(size: const Size(20, 20), painter: _CornerPainter(isTopRight: false, color: cornerColor))),
       ],
     );
   }
@@ -370,34 +448,7 @@ class _ScanLinePainter extends CustomPainter {
   bool shouldRepaint(covariant _ScanLinePainter oldDelegate) => oldDelegate.offset != offset;
 }
 
-class _CornerPainter extends CustomPainter {
-  final bool isTopRight;
-  final Color color;
-  _CornerPainter({required this.isTopRight, this.color = Colors.grey});
 
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = color
-      ..strokeWidth = 3
-      ..style = PaintingStyle.stroke;
-
-    final path = Path();
-    if (isTopRight) {
-      path.moveTo(0, 0);
-      path.lineTo(size.width, 0);
-      path.lineTo(size.width, size.height);
-    } else {
-      path.moveTo(0, 0); 
-      path.lineTo(0, size.height);
-      path.lineTo(size.width, size.height);
-    }
-    canvas.drawPath(path, paint);
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
-}
 
 class WeeklySync extends StatelessWidget {
   const WeeklySync({super.key});
@@ -585,26 +636,55 @@ class _DragonBallState extends State<_DragonBall> with SingleTickerProviderState
 
   List<Widget> _buildStars() {
     const double size = 36.0;
-    const double iconSize = 8.0;
+    const double iconSize = 10.0; // Increased size slightly
     const double center = (size - iconSize) / 2;
+    const double radius = 10.0; // Perfect radius to keep stars inside
 
-    Widget star(double left, double top) {
+    Widget star(double dx, double dy) {
       return Positioned(
-        left: left,
-        top: top,
-        child: const Icon(Icons.star, color: Color(0xFFB71C1C), size: iconSize),
+        left: center + dx,
+        top: center + dy,
+        child: const Icon(Icons.star, color: Color(0xFFD32F2F), size: iconSize), // Richer red
       );
     }
 
     switch (widget.stars) {
-      case 1: return [star(center, center)];
-      case 2: return [star(center, center - 6), star(center, center + 6)];
-      case 3: return [star(center, center - 7), star(center - 7, center + 5), star(center + 7, center + 5)];
-      case 4: return [star(center - 5, center - 8), star(center + 5, center - 8), star(center - 8, center + 3), star(center + 8, center + 3)];
-      case 5: return [star(center, center - 9), star(center - 8, center - 2), star(center + 8, center - 2), star(center - 5, center + 8), star(center + 5, center + 8)];
-      case 6: return [star(center - 6, center - 9), star(center + 6, center - 9), star(center - 9, center), star(center + 9, center), star(center - 6, center + 9), star(center + 6, center + 9)];
-      case 7: return [star(center, center), star(center, center - 10), star(center + 8, center - 5), star(center + 8, center + 5), star(center, center + 10), star(center - 8, center + 5), star(center - 8, center - 5)];
-      default: return [];
+      case 1: 
+        return [star(0, 0)];
+      case 2: 
+        return [star(0, -radius/1.2), star(0, radius/1.2)];
+      case 3: 
+        return [
+          star(0, -radius), 
+          star(-radius * 0.866, radius * 0.5), 
+          star(radius * 0.866, radius * 0.5)
+        ];
+      case 4: 
+        return [
+          star(-radius*0.7, -radius*0.7), 
+          star(radius*0.7, -radius*0.7), 
+          star(-radius*0.7, radius*0.7), 
+          star(radius*0.7, radius*0.7)
+        ];
+      case 5:
+        return List.generate(5, (i) {
+           double angle = -pi / 2 + (i * 2 * pi / 5);
+           return star(cos(angle) * radius, sin(angle) * radius);
+        });
+      case 6:
+        return List.generate(6, (i) {
+           double angle = -pi / 2 + (i * 2 * pi / 6);
+           return star(cos(angle) * radius, sin(angle) * radius);
+        });
+      case 7:
+        final List<Widget> starsList = [star(0, 0)];
+        starsList.addAll(List.generate(6, (i) {
+           double angle = -pi / 2 + (i * 2 * pi / 6);
+           return star(cos(angle) * radius, sin(angle) * radius);
+        }));
+        return starsList;
+      default: 
+        return [];
     }
   }
 }
@@ -630,11 +710,23 @@ class GravityChamberChecklist extends StatefulWidget {
 
 class _GravityChamberChecklistState extends State<GravityChamberChecklist> {
   List<_ChecklistItemModel> _items = [];
+  dart_async.StreamSubscription<String>? _syncSub;
 
   @override
   void initState() {
     super.initState();
     _loadState();
+    _syncSub = SyncService().onSyncUpdate.listen((key) {
+      if (key == 'gravity_checklist_v1') {
+        _loadState();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _syncSub?.cancel();
+    super.dispose();
   }
 
   void _loadState() {
@@ -703,16 +795,37 @@ class _GravityChamberChecklistState extends State<GravityChamberChecklist> {
     _saveState();
   }
 
+  void _confirmDelete(_ChecklistItemModel item) {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: Theme.of(context).cardColor,
+        title: const Text('Eliminar Protocolo', style: TextStyle(color: Colors.red)),
+        content: Text('¿Seguro que deseas eliminar "${item.label}"?'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('CANCELAR')),
+          TextButton(
+            onPressed: () {
+              _deleteItem(item.id);
+              Navigator.pop(context);
+            },
+            child: const Text('ELIMINAR', style: TextStyle(color: Colors.red, fontWeight: FontWeight.bold))
+          ),
+        ],
+      )
+    );
+  }
+
   void _showAddDialog() {
     final controller = TextEditingController();
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
-        backgroundColor: AppColors.surfaceDark,
-        title: const Text('Añadir Protocolo', style: TextStyle(color: Colors.white)),
+        backgroundColor: Theme.of(context).cardColor,
+        title: Text('Añadir Protocolo', style: TextStyle(color: Theme.of(context).textTheme.bodyLarge?.color)),
         content: TextField(
           controller: controller,
-          style: const TextStyle(color: Colors.white),
+          style: TextStyle(color: Theme.of(context).textTheme.bodyLarge?.color),
           decoration: const InputDecoration(hintText: 'Descripción del protocolo', hintStyle: TextStyle(color: Colors.grey)),
         ),
         actions: [
@@ -733,11 +846,11 @@ class _GravityChamberChecklistState extends State<GravityChamberChecklist> {
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
-        backgroundColor: AppColors.surfaceDark,
-        title: const Text('Editar Protocolo', style: TextStyle(color: Colors.white)),
+        backgroundColor: Theme.of(context).cardColor,
+        title: Text('Editar Protocolo', style: TextStyle(color: Theme.of(context).textTheme.bodyLarge?.color)),
         content: TextField(
           controller: controller,
-          style: const TextStyle(color: Colors.white),
+          style: TextStyle(color: Theme.of(context).textTheme.bodyLarge?.color),
           decoration: const InputDecoration(hintText: 'Descripción del protocolo', hintStyle: TextStyle(color: Colors.grey)),
         ),
         actions: [
@@ -800,6 +913,12 @@ class _GravityChamberChecklistState extends State<GravityChamberChecklist> {
                        ),
                        const SizedBox(width: 12),
                        Expanded(child: Text(item.label, style: TextStyle(color: item.isCompleted ? Colors.grey : (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black), decoration: item.isCompleted ? TextDecoration.lineThrough : null))),
+                       IconButton(
+                         icon: const Icon(Icons.close, size: 16, color: Colors.grey),
+                         padding: EdgeInsets.zero,
+                         constraints: const BoxConstraints(),
+                         onPressed: () => _confirmDelete(item),
+                       ),
                      ],
                    ),
                  ),

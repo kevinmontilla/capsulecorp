@@ -90,10 +90,38 @@ class _ProfileViewState extends State<ProfileView> {
   }
 
   Future<void> _handleSignOut() async {
+    final bool? confirm = await showDialog<bool>(
+      context: context,
+      builder: (context) {
+        final theme = Theme.of(context);
+        return AlertDialog(
+          backgroundColor: theme.colorScheme.surface,
+          title: const Text('¿Cerrar Sesión?', style: TextStyle(fontWeight: FontWeight.bold)),
+          content: const Text('¿Estás seguro de que deseas salir de tu cuenta?'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('CANCELAR', style: TextStyle(color: Colors.grey)),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('CERRAR SESIÓN', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (confirm != true) return;
+
     setState(() => _isLoading = true);
     await SyncService().signOut();
     if (mounted) {
-      setState(() => _isLoading = false);
+      setState(() {
+        _isLoading = false;
+        _user = FirebaseAuth.instance.currentUser;
+      });
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Sesión cerrada. Volviendo a modo incógnito.")));
     }
   }
@@ -243,31 +271,12 @@ class _ProfileViewState extends State<ProfileView> {
               ),
             ),
             
-            const SizedBox(height: 32),
-            
-            // 2. Status Terminal (Always Dark)
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: isDark ? Colors.black : theme.cardColor,
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: isDark ? Colors.grey[800]! : Colors.grey[300]!),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                   Text("> ESTADO DEL SISTEMA", style: TextStyle(color: AppColors.capsuleGreen, fontFamily: 'monospace', fontWeight: FontWeight.bold)),
-                   const SizedBox(height: 8),
-                   _TerminalRow(label: "CONEXIÓN A NUBE", value: "ESTABLE", isGood: true),
-                   _TerminalRow(label: "TIPO DE CUENTA", value: isAnon ? "TEMPORAL" : "PERMANENTE", isGood: !isAnon),
-                   _TerminalRow(label: "SINCRONIZACIÓN", value: "AUTOMÁTICA", isGood: true),
-                ],
-              ),
-            ),
-
             const SizedBox(height: 24),
 
+            // 2. Physical Profile
+            const _PhysicalProfileCard(),
+
+            const SizedBox(height: 24),
             // 3. Theme Toggle
             Consumer(
               builder: (context, ref, _) {
@@ -394,6 +403,244 @@ class _TerminalRow extends StatelessWidget {
           Text(value, style: TextStyle(color: valueColor, fontSize: 12, fontFamily: 'monospace', fontWeight: FontWeight.bold)),
         ],
       ),
+    );
+  }
+}
+
+class _PhysicalProfileCard extends StatefulWidget {
+  const _PhysicalProfileCard();
+
+  @override
+  State<_PhysicalProfileCard> createState() => _PhysicalProfileCardState();
+}
+
+class _PhysicalProfileCardState extends State<_PhysicalProfileCard> {
+  final StorageService _storage = StorageService();
+  DateTime? _birthDate;
+  final _birthDateController = TextEditingController();
+  final _heightController = TextEditingController();
+  final _weightTargetController = TextEditingController();
+  String _activityLevel = 'Moderada';
+  bool _isEditing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadProfile();
+  }
+
+  void _loadProfile() {
+    final birthDateStr = _storage.getString('user_birth_date');
+    if (birthDateStr != null) {
+      _birthDate = DateTime.tryParse(birthDateStr);
+    } else {
+      final ageStr = _storage.getString('user_age');
+      if (ageStr != null) {
+        final age = int.tryParse(ageStr) ?? 25;
+        _birthDate = DateTime.now().subtract(Duration(days: age * 365));
+      }
+    }
+    _updateBirthDateDisplay();
+    _heightController.text = _storage.getString('user_height') ?? '175';
+    _weightTargetController.text = _storage.getDouble('user_target_weight')?.toString() ?? '70';
+    _activityLevel = _storage.getString('user_activity') ?? 'Moderada';
+  }
+
+  void _updateBirthDateDisplay() {
+    if (_birthDate != null) {
+      _birthDateController.text = "${_birthDate!.day.toString().padLeft(2, '0')}/${_birthDate!.month.toString().padLeft(2, '0')}/${_birthDate!.year}";
+    } else {
+      _birthDateController.text = "";
+    }
+  }
+
+  String _getAgeSuffix() {
+    if (_birthDate == null) return "años";
+    final today = DateTime.now();
+    int age = today.year - _birthDate!.year;
+    if (today.month < _birthDate!.month || (today.month == _birthDate!.month && today.day < _birthDate!.day)) {
+      age--;
+    }
+    return "($age años)";
+  }
+
+  void _saveProfile() {
+    if (_birthDate != null) {
+      final isoStr = _birthDate!.toIso8601String();
+      _storage.setString('user_birth_date', isoStr);
+      SyncService().pushMetadata('user_birth_date', isoStr);
+    }
+    _storage.setString('user_height', _heightController.text);
+    SyncService().pushMetadata('user_height', _heightController.text);
+    
+    final tw = double.tryParse(_weightTargetController.text);
+    if (tw != null) {
+      _storage.setDouble('user_target_weight', tw);
+      SyncService().pushMetadata('user_target_weight', tw);
+    } else {
+      _storage.remove('user_target_weight');
+      SyncService().pushMetadata('user_target_weight', null);
+    }
+    _storage.setString('user_activity', _activityLevel);
+    SyncService().pushMetadata('user_activity', _activityLevel);
+    
+    // Also ensure profile_completed is true
+    _storage.setBool('profile_completed', true);
+    SyncService().pushMetadata('profile_completed', true);
+    
+    setState(() {
+      _isEditing = false;
+    });
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Perfil físico guardado')));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    
+    return Container(
+      decoration: BoxDecoration(
+        color: theme.cardColor,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.capsuleGreen.withOpacity(0.3)),
+      ),
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Text("PERFIL FÍSICO", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+              IconButton(
+                icon: Icon(_isEditing ? Icons.save : Icons.edit, color: AppColors.capsuleGreen),
+                onPressed: () {
+                  if (_isEditing) {
+                    _saveProfile();
+                  } else {
+                    setState(() { _isEditing = true; });
+                  }
+                },
+              )
+            ],
+          ),
+          const Divider(),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: _ProfileField(
+                  label: "NACIMIENTO",
+                  controller: _birthDateController,
+                  suffix: _getAgeSuffix(),
+                  isEditing: _isEditing,
+                  onTap: () async {
+                    final picked = await showDatePicker(
+                      context: context,
+                      initialDate: _birthDate ?? DateTime.now().subtract(const Duration(days: 25 * 365)),
+                      firstDate: DateTime(1900),
+                      lastDate: DateTime.now(),
+                    );
+                    if (picked != null) {
+                      setState(() {
+                        _birthDate = picked;
+                        _updateBirthDateDisplay();
+                      });
+                    }
+                  },
+                ),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: _ProfileField(
+                  label: "ALTURA",
+                  controller: _heightController,
+                  suffix: "cm",
+                  isEditing: _isEditing,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              Expanded(
+                child: _ProfileField(
+                  label: "PESO OBJETIVO",
+                  controller: _weightTargetController,
+                  suffix: "kg",
+                  isEditing: _isEditing,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Text("NIVEL DE ACTIVIDAD", style: TextStyle(fontSize: 10, color: Colors.grey[600], fontWeight: FontWeight.bold)),
+          const SizedBox(height: 4),
+          _isEditing 
+            ? DropdownButton<String>(
+                value: _activityLevel,
+                isExpanded: true,
+                dropdownColor: theme.cardColor,
+                items: ['Sedentaria', 'Ligera', 'Moderada', 'Intensa']
+                    .map((e) => DropdownMenuItem(value: e, child: Text(e)))
+                    .toList(),
+                onChanged: (val) {
+                  if (val != null) setState(() => _activityLevel = val);
+                },
+              )
+            : Text(_activityLevel, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+        ],
+      ),
+    );
+  }
+}
+
+class _ProfileField extends StatelessWidget {
+  final String label;
+  final TextEditingController controller;
+  final String suffix;
+  final bool isEditing;
+  final VoidCallback? onTap;
+
+  const _ProfileField({
+    required this.label,
+    required this.controller,
+    required this.suffix,
+    required this.isEditing,
+    this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: TextStyle(fontSize: 10, color: Colors.grey[600], fontWeight: FontWeight.bold)),
+        const SizedBox(height: 4),
+        isEditing 
+          ? TextField(
+              controller: controller,
+              keyboardType: TextInputType.number,
+              readOnly: onTap != null,
+              onTap: onTap,
+              decoration: InputDecoration(
+                suffixText: suffix,
+                isDense: true,
+                contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+              ),
+            )
+          : Row(
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
+              children: [
+                Text(controller.text, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
+                const SizedBox(width: 4),
+                Text(suffix, style: TextStyle(color: Colors.grey[600], fontSize: 12)),
+              ],
+            ),
+      ],
     );
   }
 }

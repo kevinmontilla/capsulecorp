@@ -8,16 +8,25 @@ class WorkoutRepository {
   factory WorkoutRepository() => _instance;
   WorkoutRepository._internal();
 
+  List<WorkoutSessionModel>? _inMemoryCache;
+
   List<WorkoutSessionModel> getAll() {
+    if (_inMemoryCache != null) return _inMemoryCache!;
+    
     final jsonStr = StorageService().getString(StorageService.sessionKey);
     if (jsonStr == null) return [];
     
     try {
       final List<dynamic> decoded = jsonDecode(jsonStr);
-      return decoded.map((e) => WorkoutSessionModel.fromJson(e)).toList();
+      _inMemoryCache = decoded.map((e) => WorkoutSessionModel.fromJson(e)).toList();
+      return _inMemoryCache!;
     } catch (e) {
       return [];
     }
+  }
+
+  void clearCache() {
+    _inMemoryCache = null;
   }
 
   List<WorkoutSessionModel> getForDate(DateTime date) {
@@ -41,6 +50,7 @@ class WorkoutRepository {
       all.add(session);
     }
     
+    _inMemoryCache = all;
     _saveList(all);
     
     // Phase 3: Cloud Sync
@@ -50,6 +60,7 @@ class WorkoutRepository {
   Future<void> deleteSession(String id) async {
     final all = getAll();
     all.removeWhere((s) => s.id == id);
+    _inMemoryCache = all;
     _saveList(all);
   }
 
