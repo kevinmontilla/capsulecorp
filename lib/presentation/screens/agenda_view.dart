@@ -8,6 +8,7 @@ import '../../data/repository/agenda_repository.dart';
 import '../widgets/battle_report_dialog.dart';
 import '../../core/services/sync_service.dart';
 import 'dart:async' as dart_async;
+import 'dart:math' as math;
 import '../../data/repository/workout_repository.dart';
 
 class AgendaView extends StatefulWidget {
@@ -144,13 +145,32 @@ class _AgendaViewState extends State<AgendaView> {
     );
   }
 
+  final ScrollController _timelineScrollCtrl = ScrollController();
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _scrollToCurrentHour();
+    });
+  }
+
+  void _scrollToCurrentHour() {
+    if (_timelineScrollCtrl.hasClients) {
+      final hour = DateTime.now().hour;
+      final targetOffset = math.max(0.0, (hour * 70.0) - 120.0);
+      _timelineScrollCtrl.animateTo(
+        targetOffset,
+        duration: const Duration(milliseconds: 500),
+        curve: Curves.easeOutCubic,
+      );
+    }
+  }
+
   Widget _buildTimelineView(bool isRestDay) {
-    // Filter routines for Selected Date (Day of Week)
-    // 1=Mon ... 7=Sun
     final weekday = _selectedDate.weekday;
     final dailyRoutines = _routines.where((r) => r.repeatDays.contains(weekday)).toList();
     
-    // Sort by time
     dailyRoutines.sort((a, b) {
       final aMin = a.startTime.hour * 60 + a.startTime.minute;
       final bMin = b.startTime.hour * 60 + b.startTime.minute;
@@ -158,6 +178,13 @@ class _AgendaViewState extends State<AgendaView> {
     });
 
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    const hourHeight = 70.0;
+    const totalHeight = 24 * hourHeight;
+    final now = DateTime.now();
+    final isToday = _selectedDate.year == now.year && _selectedDate.month == now.month && _selectedDate.day == now.day;
+    final currentMinuteOfDay = now.hour * 60 + now.minute;
+    final currentTop = (currentMinuteOfDay / 60.0) * hourHeight;
+
     return Column(
       children: [
         _DateSelectorStrip(
@@ -171,13 +198,263 @@ class _AgendaViewState extends State<AgendaView> {
           }
         ),
         
+        if (isRestDay)
+          Container(
+            margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(
+              color: Colors.orange.withOpacity(0.12),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: Colors.orange.withOpacity(0.4)),
+            ),
+            child: const Row(
+              children: [
+                Icon(Icons.bedtime, color: Colors.orange, size: 18),
+                SizedBox(width: 10),
+                Text("DÍA DE DESCANSO Y RECUPERACIÓN", style: TextStyle(color: Colors.orange, fontWeight: FontWeight.bold, fontSize: 11, letterSpacing: 1)),
+              ],
+            ),
+          ),
+
         Expanded(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: _buildDailyRoutinesList(isRestDay)
-          )
+          child: SingleChildScrollView(
+            controller: _timelineScrollCtrl,
+            padding: const EdgeInsets.only(top: 8, bottom: 80),
+            child: SizedBox(
+              height: totalHeight,
+              child: Stack(
+                children: [
+                  // Hour Grid Lines and Labels
+                  Column(
+                    children: List.generate(24, (hour) {
+                      return InkWell(
+                        onTap: () {
+                          _showRoutineForm(
+                            context,
+                            initialTime: TimeOfDay(hour: hour, minute: 0),
+                            initialDay: _selectedDate.weekday,
+                          );
+                        },
+                        child: SizedBox(
+                          height: hourHeight,
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Container(
+                                width: 56,
+                                padding: const EdgeInsets.only(left: 14, top: 4),
+                                child: Text(
+                                  "${hour.toString().padLeft(2, '0')}:00",
+                                  style: TextStyle(
+                                    color: isDark ? Colors.grey[500] : Colors.grey[600],
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600,
+                                    letterSpacing: 0.5,
+                                  ),
+                                ),
+                              ),
+                              Expanded(
+                                child: Container(
+                                  margin: const EdgeInsets.only(top: 10, right: 16),
+                                  height: 1,
+                                  color: Theme.of(context).dividerColor.withOpacity(0.4),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    }),
+                  ),
+
+                  // Positioned Routine Cards on the Hourly Canvas
+                  for (final routine in dailyRoutines) ...[
+                    Builder(builder: (context) {
+                      final startMin = routine.startTime.hour * 60 + routine.startTime.minute;
+                      final topPos = (startMin / 60.0) * hourHeight;
+                      final cardHeight = math.max((routine.durationMinutes / 60.0) * hourHeight - 4.0, 52.0);
+                      final endHour = (startMin + routine.durationMinutes) ~/ 60;
+                      final endMin = (startMin + routine.durationMinutes) % 60;
+
+                      return Positioned(
+                        top: topPos,
+                        left: 64,
+                        right: 16,
+                        height: cardHeight,
+                        child: GestureDetector(
+                          onTap: () => _showRoutineForm(context, routine: routine),
+                          onLongPress: () => _showRoutineActionSheet(routine),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                colors: [
+                                  AppColors.primary.withOpacity(isRestDay ? 0.3 : 0.85),
+                                  AppColors.primary.withOpacity(isRestDay ? 0.2 : 0.65),
+                                ],
+                                begin: Alignment.topLeft,
+                                end: Alignment.bottomRight,
+                              ),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(color: Colors.white.withOpacity(0.3), width: 1),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: AppColors.primary.withOpacity(0.25),
+                                  blurRadius: 8,
+                                  offset: const Offset(0, 3),
+                                )
+                              ],
+                            ),
+                            child: Row(
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.all(8),
+                                  decoration: BoxDecoration(
+                                    color: Colors.black.withOpacity(0.25),
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: const Icon(Icons.fitness_center, color: Colors.white, size: 18),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      Text(
+                                        routine.title,
+                                        style: const TextStyle(
+                                          color: Colors.white,
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 14,
+                                        ),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Row(
+                                        children: [
+                                          Text(
+                                            "${routine.startTime.hour.toString().padLeft(2,'0')}:${routine.startTime.minute.toString().padLeft(2,'0')} - ${endHour.toString().padLeft(2,'0')}:${endMin.toString().padLeft(2,'0')}",
+                                            style: TextStyle(color: Colors.white.withOpacity(0.9), fontSize: 11, fontWeight: FontWeight.w600),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                                            decoration: BoxDecoration(
+                                              color: Colors.black.withOpacity(0.3),
+                                              borderRadius: BorderRadius.circular(4),
+                                            ),
+                                            child: Text(
+                                              routine.muscleGroup.toUpperCase(),
+                                              style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.bold),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white.withOpacity(0.2),
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: Text(
+                                    "${routine.durationMinutes}m",
+                                    style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      );
+                    }),
+                  ],
+
+                  // Real-time Current Hour/Minute Marker Line (if viewing today)
+                  if (isToday)
+                    Positioned(
+                      top: currentTop,
+                      left: 48,
+                      right: 0,
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 10,
+                            height: 10,
+                            decoration: const BoxDecoration(
+                              color: Color(0xFFFF334B),
+                              shape: BoxShape.circle,
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Color(0xFFFF334B),
+                                  blurRadius: 6,
+                                  spreadRadius: 2,
+                                )
+                              ],
+                            ),
+                          ),
+                          Expanded(
+                            child: Container(
+                              height: 2,
+                              decoration: const BoxDecoration(
+                                color: Color(0xFFFF334B),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Color(0xFFFF334B),
+                                    blurRadius: 4,
+                                  )
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
         ),
       ],
+    );
+  }
+
+  void _showRoutineActionSheet(RoutineModel routine) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Theme.of(context).cardColor,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (context) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: const Icon(Icons.edit, color: AppColors.primary),
+                title: const Text("Editar Misión"),
+                onTap: () {
+                  Navigator.pop(context);
+                  _showRoutineForm(context, routine: routine);
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.delete, color: Colors.red),
+                title: const Text("Eliminar Misión", style: TextStyle(color: Colors.red)),
+                onTap: () async {
+                  Navigator.pop(context);
+                  await _repo.deleteRoutine(routine.id);
+                  _loadRoutines();
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
@@ -196,7 +473,15 @@ class _AgendaViewState extends State<AgendaView> {
     return Opacity(
       opacity: isRestDay ? 0.5 : 1.0,
       child: dailyRoutines.isEmpty 
-        ? Center(child: Text(isRestDay ? "DÍA DE DESCANSO" : "SIN MISIONES ASIGNADAS", style: TextStyle(color: isDark ? Colors.grey[600] : Colors.grey[400], letterSpacing: 1.5, fontSize: 12)))
+        ? Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24.0),
+              child: Text(
+                isRestDay ? "DÍA DE DESCANSO" : "SIN MISIONES ASIGNADAS PARA ESTE DÍA",
+                style: TextStyle(color: isDark ? Colors.grey[600] : Colors.grey[400], letterSpacing: 1.5, fontSize: 12),
+              ),
+            ),
+          )
         : ListView.builder(
             shrinkWrap: shrinkWrap,
             physics: shrinkWrap ? const NeverScrollableScrollPhysics() : null,
@@ -329,7 +614,7 @@ class _AgendaViewState extends State<AgendaView> {
       });
   }
 
-  void _showRoutineForm(BuildContext context, {RoutineModel? routine}) {
+  void _showRoutineForm(BuildContext context, {RoutineModel? routine, TimeOfDay? initialTime, int? initialDay}) {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -337,6 +622,8 @@ class _AgendaViewState extends State<AgendaView> {
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
       builder: (context) => _RoutineForm(
         initialRoutine: routine, 
+        initialTime: initialTime,
+        initialDay: initialDay,
         onSave: (r) async {
            await _repo.saveRoutine(r);
            _loadRoutines();
@@ -523,8 +810,10 @@ class _RoutineCard extends StatelessWidget {
 
 class _RoutineForm extends StatefulWidget {
   final RoutineModel? initialRoutine;
+  final TimeOfDay? initialTime;
+  final int? initialDay;
   final Function(RoutineModel) onSave;
-  const _RoutineForm({this.initialRoutine, required this.onSave});
+  const _RoutineForm({this.initialRoutine, this.initialTime, this.initialDay, required this.onSave});
 
   @override
   State<_RoutineForm> createState() => _RoutineFormState();
@@ -550,6 +839,13 @@ class _RoutineFormState extends State<_RoutineForm> {
       _duration = widget.initialRoutine!.durationMinutes;
       _selectedDays = List.from(widget.initialRoutine!.repeatDays);
       _exercises = List.from(widget.initialRoutine!.exercises ?? []);
+    } else {
+      if (widget.initialTime != null) {
+        _time = widget.initialTime!;
+      }
+      if (widget.initialDay != null) {
+        _selectedDays = [widget.initialDay!];
+      }
     }
   }
 
