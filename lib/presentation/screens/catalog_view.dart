@@ -96,9 +96,9 @@ class _CatalogViewState extends State<CatalogView> {
 
       setState(() {
         _allExercises = decoded;
-        _filteredExercises = decoded;
         _isLoading = false;
       });
+      _filter();
     } catch (e) {
       print("Error loading exercises: $e");
       setState(() => _isLoading = false);
@@ -114,9 +114,7 @@ class _CatalogViewState extends State<CatalogView> {
       }
     });
     StorageService().setString('favorite_exercises', jsonEncode(_favorites));
-    if (_selectedMuscle == 'Favoritos') {
-      _filter();
-    }
+    _filter();
   }
 
   void _filter() {
@@ -145,11 +143,24 @@ class _CatalogViewState extends State<CatalogView> {
     }
     
     results.sort((a, b) {
+      if (_searchQuery.isNotEmpty) {
+        final aName = (a['name'] ?? '').toString().toLowerCase();
+        final bName = (b['name'] ?? '').toString().toLowerCase();
+        final aExact = aName == _searchQuery;
+        final bExact = bName == _searchQuery;
+        
+        if (aExact && !bExact) return -1;
+        if (!aExact && bExact) return 1;
+      }
+
       final aFav = _favorites.contains(a['id'].toString());
       final bFav = _favorites.contains(b['id'].toString());
       if (aFav && !bFav) return -1;
       if (!aFav && bFav) return 1;
-      return 0;
+      
+      final aNameStr = (a['name'] ?? '').toString().toLowerCase();
+      final bNameStr = (b['name'] ?? '').toString().toLowerCase();
+      return aNameStr.compareTo(bNameStr);
     });
 
     setState(() {
@@ -222,7 +233,7 @@ class _CatalogViewState extends State<CatalogView> {
               : _filteredExercises.isEmpty
                 ? const Center(child: Text("No se encontraron ejercicios."))
                 : ListView.builder(
-                    padding: EdgeInsets.only(left: 16, right: 16, top: 8, bottom: widget.onSelect != null ? 24 : 140),
+                    padding: EdgeInsets.only(left: 16, right: 16, top: 8, bottom: widget.onSelect != null ? 24 : 96),
                     itemCount: _filteredExercises.length,
                     itemBuilder: (context, index) {
                       final ex = _filteredExercises[index];

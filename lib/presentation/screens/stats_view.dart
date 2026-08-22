@@ -1,5 +1,6 @@
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
+import 'dart:math' as math;
 import 'package:intl/intl.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/config/theme/app_colors.dart';
@@ -506,70 +507,243 @@ class _AddRecordFormState extends State<_AddRecordForm> {
   }
 }
 
-class _TransformationGauge extends StatelessWidget {
+class _TransformationGauge extends StatefulWidget {
   final double powerLevel;
   const _TransformationGauge({required this.powerLevel});
 
   @override
+  State<_TransformationGauge> createState() => _TransformationGaugeState();
+}
+
+class _TransformationGaugeState extends State<_TransformationGauge> with SingleTickerProviderStateMixin {
+  late AnimationController _animCtrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _animCtrl = AnimationController(vsync: this, duration: const Duration(seconds: 2))..repeat();
+  }
+
+  @override
+  void dispose() {
+    _animCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    double p = widget.powerLevel;
     int level = 1;
     String formName = "BASE";
+    String nextFormName = "KAIOKEN";
+    double nextGoal = 1000;
     double progress = 0.0;
-    
-    if (powerLevel < 1000) { level = 1; formName = "BASE"; progress = powerLevel / 1000; }
-    else if (powerLevel < 3000) { level = 2; formName = "KAIOKEN"; progress = (powerLevel - 1000) / 2000; }
-    else if (powerLevel < 6000) { level = 3; formName = "SSJ1"; progress = (powerLevel - 3000) / 3000; }
-    else if (powerLevel < 9000) { level = 4; formName = "SSJ2"; progress = (powerLevel - 6000) / 3000; }
-    else { level = 5; formName = "SSJ3"; progress = 1.0; }
+    List<Color> barColors = [Colors.grey[700]!, Colors.grey[400]!];
+    Color glowColor = Colors.transparent;
+    bool hasLightning = false;
+    Color lightningColor = Colors.transparent;
+
+    if (p < 1000) { 
+      level = 1; formName = "BASE"; nextFormName = "KAIOKEN"; nextGoal = 1000; progress = p / 1000; 
+      barColors = [Colors.grey[700]!, Colors.grey[400]!];
+    } else if (p < 3000) { 
+      level = 2; formName = "KAIOKEN"; nextFormName = "SSJ1"; nextGoal = 3000; progress = (p - 1000) / 2000; 
+      barColors = [Colors.red[800]!, Colors.redAccent];
+      glowColor = Colors.redAccent;
+    } else if (p < 6000) { 
+      level = 3; formName = "SSJ1"; nextFormName = "SSJ2"; nextGoal = 6000; progress = (p - 3000) / 3000; 
+      barColors = [Colors.orange, Colors.yellow];
+      glowColor = Colors.yellow;
+    } else if (p < 10000) { 
+      level = 4; formName = "SSJ2"; nextFormName = "SSJ3"; nextGoal = 10000; progress = (p - 6000) / 4000; 
+      barColors = [Colors.orangeAccent, Colors.yellowAccent];
+      glowColor = Colors.yellowAccent;
+      hasLightning = true; lightningColor = Colors.blueAccent; 
+    } else if (p < 15000) { 
+      level = 5; formName = "SSJ3"; nextFormName = "SSJ4"; nextGoal = 15000; progress = (p - 10000) / 5000; 
+      barColors = [Colors.deepOrange, Colors.yellow];
+      glowColor = Colors.orangeAccent;
+      hasLightning = true; lightningColor = Colors.yellowAccent; 
+    } else if (p < 20000) { 
+      level = 6; formName = "SSJ4"; nextFormName = "SSJ GOD"; nextGoal = 20000; progress = (p - 15000) / 5000; 
+      barColors = [Colors.red[900]!, Colors.pink[400]!];
+      glowColor = Colors.pinkAccent;
+      hasLightning = true; lightningColor = Colors.yellowAccent; 
+    } else if (p < 30000) {
+      level = 7; formName = "SSJ GOD"; nextFormName = "SSJ BLUE"; nextGoal = 30000; progress = (p - 20000) / 10000;
+      barColors = [Colors.red[700]!, Colors.redAccent];
+      glowColor = Colors.redAccent;
+    } else if (p < 45000) {
+      level = 8; formName = "SSJ BLUE"; nextFormName = "ULTRA INSTINTO"; nextGoal = 45000; progress = (p - 30000) / 15000;
+      barColors = [Colors.blue[700]!, Colors.cyanAccent];
+      glowColor = Colors.cyanAccent;
+    } else if (p < 60000) {
+      level = 9; formName = "ULTRA INSTINTO"; nextFormName = "MUI (MASTERED)"; nextGoal = 60000; progress = (p - 45000) / 15000;
+      barColors = [Colors.indigo, Colors.white];
+      glowColor = Colors.indigoAccent;
+    } else if (p < 80000) { 
+      level = 10; formName = "MUI (MASTERED)"; nextFormName = "DIOS DE LA DESTRUCCIÓN"; nextGoal = 80000; progress = (p - 60000) / 20000; 
+      barColors = [Colors.grey[400]!, Colors.white];
+      glowColor = Colors.white;
+    } else if (p < 110000) { 
+      level = 11; formName = "DIOS DE LA DESTRUCCIÓN"; nextFormName = "ÁNGEL"; nextGoal = 110000; progress = (p - 80000) / 30000; 
+      barColors = [Colors.purple[900]!, Colors.purpleAccent];
+      glowColor = Colors.purpleAccent;
+      hasLightning = true; lightningColor = Colors.deepPurpleAccent; 
+    } else if (p < 150000) { 
+      level = 12; formName = "ÁNGEL"; nextFormName = "ZENO-SAMA"; nextGoal = 150000; progress = (p - 110000) / 40000; 
+      barColors = [Colors.lightBlueAccent, Colors.white];
+      glowColor = Colors.lightBlueAccent;
+    } else { 
+      level = 13; formName = "ZENO-SAMA"; nextFormName = "MAX"; nextGoal = p; progress = 1.0; 
+      barColors = [Colors.cyanAccent, Colors.purpleAccent]; 
+      glowColor = Colors.white;
+      hasLightning = true; lightningColor = Colors.white;
+    }
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16.0),
-      child: Column(
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-               Text(
-                'MEDIDOR DE TRANSFORMACIÓN: $formName',
-                style: const TextStyle(fontSize: 10, color: AppColors.primary, fontWeight: FontWeight.bold, letterSpacing: 1.2),
-              ),
-               Text(
-                '${(progress * 100).toInt()}%',
-                style: TextStyle(fontSize: 10, color: Theme.of(context).textTheme.bodyLarge?.color, fontWeight: FontWeight.bold, fontFamily: 'monospace'),
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          Container(
-            height: 6,
-            width: double.infinity,
+      child: AnimatedBuilder(
+        animation: _animCtrl,
+        builder: (context, child) {
+          // Pulsating glow effect
+          final pulse = 0.6 + 0.4 * math.sin(_animCtrl.value * 2 * math.pi);
+          
+          return Container(
+            padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: Colors.black.withOpacity(0.4),
-              borderRadius: BorderRadius.circular(3),
+              color: Theme.of(context).cardColor,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: barColors.last.withOpacity(0.3)),
+              boxShadow: [
+                BoxShadow(
+                  color: glowColor.withOpacity(0.1 * pulse),
+                  blurRadius: 15,
+                  spreadRadius: 2,
+                )
+              ]
             ),
-            child: Stack(
+            child: Column(
               children: [
-                FractionallySizedBox(
-                  widthFactor: progress,
-                  child: Container(
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(3),
-                      gradient: const LinearGradient(
-                        colors: [AppColors.primary, Colors.orangeAccent],
-                      ),
-                      boxShadow: [
-                         BoxShadow(color: AppColors.primary.withOpacity(0.6), blurRadius: 8),
-                      ],
+                Row(
+                  children: [
+                    Icon(Icons.bolt, color: barColors.last, size: 20),
+                    const SizedBox(width: 8),
+                    const Text(
+                      'TRANSFORMACIÓN',
+                      style: TextStyle(fontSize: 12, color: Colors.grey, fontWeight: FontWeight.bold, letterSpacing: 1.2),
                     ),
-                  ),
+                    const Spacer(),
+                    Text(
+                      formName,
+                      style: TextStyle(
+                        fontSize: 14, 
+                        color: barColors.last, 
+                        fontWeight: FontWeight.w900, 
+                        fontStyle: FontStyle.italic, 
+                        letterSpacing: 1.5, 
+                        shadows: [Shadow(color: glowColor.withOpacity(pulse), blurRadius: 6)]
+                      ),
+                    ),
+                  ],
                 ),
+                const SizedBox(height: 16),
+                Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Container(
+                      height: 12,
+                      width: double.infinity,
+                      decoration: BoxDecoration(
+                        color: Colors.black.withOpacity(0.4),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Stack(
+                        children: [
+                          FractionallySizedBox(
+                            widthFactor: progress,
+                            child: Container(
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(6),
+                                gradient: LinearGradient(colors: barColors),
+                                boxShadow: [
+                                   BoxShadow(color: glowColor.withOpacity(0.6 * pulse), blurRadius: 8),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (hasLightning)
+                      Positioned.fill(
+                        top: -10, bottom: -10,
+                        child: CustomPaint(
+                          painter: _LightningPainter(lightningColor),
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Row(
+                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                   children: [
+                     Text(formName, style: TextStyle(color: Colors.grey[600], fontSize: 10, fontWeight: FontWeight.bold)),
+                     Text(
+                       level < 13 ? 'Poder: ${p.toInt()} / ${nextGoal.toInt()}' : 'Poder: ${p.toInt()} (MAX)',
+                       style: TextStyle(fontSize: 12, color: Theme.of(context).textTheme.bodyLarge?.color, fontWeight: FontWeight.w900, fontFamily: 'monospace'),
+                     ),
+                     Text(level < 13 ? 'Siguiente: $nextFormName' : 'MAX LEVEL', style: TextStyle(color: Colors.grey[600], fontSize: 10, fontWeight: FontWeight.bold)),
+                   ]
+                )
               ],
             ),
-          ),
-        ],
+          );
+        }
       ),
     );
   }
+}
+
+class _LightningPainter extends CustomPainter {
+  final Color color;
+  _LightningPainter(this.color);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    // Generate a new layout every 150ms for lightning flickering effect
+    int timeSeed = DateTime.now().millisecondsSinceEpoch ~/ 150; 
+    final rand = math.Random(timeSeed);
+    
+    // 40% chance of no lightning at this exact moment to make it flash sporadically
+    if (rand.nextDouble() > 0.6) return; 
+    
+    final paint = Paint()
+      ..color = color.withOpacity(rand.nextDouble() * 0.5 + 0.5)
+      ..strokeWidth = 1.5
+      ..style = PaintingStyle.stroke
+      ..maskFilter = const MaskFilter.blur(BlurStyle.solid, 2);
+
+    // Draw 1 to 3 lightning arcs
+    int numBolts = rand.nextInt(3) + 1;
+    for(int i = 0; i < numBolts; i++) {
+      final path = Path();
+      double x = rand.nextDouble() * size.width;
+      double y = -5.0 + rand.nextDouble() * 5.0; // Start slightly above
+      path.moveTo(x, y);
+      
+      // Jagged lines
+      for(int j = 0; j < 5; j++) {
+        x += (rand.nextDouble() - 0.5) * 30; // move left/right
+        y += (size.height + 10) / 4;         // move down
+        path.lineTo(x, y);
+      }
+      canvas.drawPath(path, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_LightningPainter oldDelegate) => true; // Always repaint to animate
 }
 
 class _BattlePowerTrendCard extends StatelessWidget {
@@ -1065,88 +1239,107 @@ class _PerformanceMetricsScroll extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final metrics = ref.watch(metricsProvider(selectedDate));
     
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: Row(
-        children: [
-          _MetricCard(
-            title: 'FUERZA',
-            value: (metrics.forceVolume / 1000).toStringAsFixed(1),
-            unit: 'Toneladas',
-            trend: '${metrics.forceTrend >= 0 ? '+' : ''}${metrics.forceTrend.toStringAsFixed(1)}%',
-            trendColor: AppColors.performanceGreen,
-            child: const Icon(Icons.fitness_center, color: AppColors.performanceGreen, size: 14),
-            onTap: () {
-              _showMetricsBreakdown(context, "FUERZA - GRUPOS MUSCULARES", Column(
-                children: metrics.muscleDistribution.entries.map((e) => Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 8.0),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(e.key, style: const TextStyle(fontWeight: FontWeight.bold)),
-                      Text('${(e.value / 1000).toStringAsFixed(2)} Toneladas', style: const TextStyle(color: AppColors.performanceGreen, fontFamily: 'monospace')),
-                    ],
-                  ),
-                )).toList(),
-              ));
-            },
-          ),
-          const SizedBox(width: 12),
-          _MetricCard(
-             title: 'RESISTENCIA',
-             value: metrics.cardioMinutes.toStringAsFixed(0),
-             unit: 'Minutos',
-             trend: '${metrics.cardioTrend >= 0 ? '+' : ''}${metrics.cardioTrend.toStringAsFixed(1)}%',
-             trendColor: AppColors.accentCyan,
-             glowColor: AppColors.accentCyan,
-             child: const Icon(Icons.directions_run, color: AppColors.accentCyan, size: 14),
-             onTap: () {
-                _showMetricsBreakdown(context, "RESISTENCIA CARDIO", Text("Has acumulado ${metrics.cardioMinutes.toStringAsFixed(0)} minutos de entrenamiento cardiovascular este mes."));
-             },
-          ),
-          const SizedBox(width: 12),
-          _MetricCard(
-             title: 'FRECUENCIA',
-             value: metrics.workoutDays.toString(),
-             unit: 'Días activos',
-             trend: '${metrics.workoutDaysTrend >= 0 ? '+' : ''}${metrics.workoutDaysTrend.toStringAsFixed(0)}%',
-             trendColor: AppColors.primary,
-             glowColor: AppColors.primary,
-             child: const Icon(Icons.calendar_today, color: AppColors.primary, size: 14),
-             onTap: () {
-                _showMetricsBreakdown(context, "FRECUENCIA DE ENTRENAMIENTO", Text("Has registrado entrenamientos en ${metrics.workoutDays} días distintos durante este mes."));
-             },
-          ),
-          const SizedBox(width: 12),
-          _MetricCard(
-             title: 'INTENSIDAD',
-             value: metrics.intensityAvg.toStringAsFixed(1),
-             unit: 'KG AVG',
-             trend: '${metrics.intensityTrend >= 0 ? '+' : ''}${metrics.intensityTrend.toStringAsFixed(1)}%',
-             trendColor: AppColors.performanceGreen,
-             glowColor: AppColors.performanceGreen,
-             child: const Icon(Icons.show_chart, color: AppColors.performanceGreen, size: 14),
-             onTap: () {
-                _showMetricsBreakdown(context, "INTENSIDAD PROMEDIO", Text("El peso promedio levantado por serie en tus ejercicios de fuerza es de ${metrics.intensityAvg.toStringAsFixed(1)} kg."));
-             },
-          ),
-          const SizedBox(width: 12),
-          _MetricCard(
-             title: 'MÚSCULO ESTRELLA',
-             value: metrics.favoriteMuscle,
-             unit: '${metrics.favoriteMuscleCount} Sesiones',
-             trend: 'Favorito',
-             trendColor: AppColors.accentCyan,
-             glowColor: AppColors.accentCyan,
-             child: const Icon(Icons.star, color: AppColors.accentCyan, size: 14),
-             onTap: () {
-               _showMetricsBreakdown(context, "MÚSCULO MÁS ENTRENADO", Text("Tu grupo muscular más trabajado este mes es: ${metrics.favoriteMuscle}."));
-             },
-          ),
-          const SizedBox(width: 24), // Spacer for end
-        ],
+    final cards = [
+      _MetricCard(
+        title: 'FUERZA',
+        value: (metrics.forceVolume / 1000).toStringAsFixed(1),
+        unit: 'Toneladas',
+        trend: '${metrics.forceTrend >= 0 ? '+' : ''}${metrics.forceTrend.toStringAsFixed(1)}%',
+        trendColor: AppColors.performanceGreen,
+        child: const Icon(Icons.fitness_center, color: AppColors.performanceGreen, size: 14),
+        onTap: () {
+          _showMetricsBreakdown(context, "FUERZA - GRUPOS MUSCULARES", Column(
+            children: metrics.muscleDistribution.entries.map((e) => Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8.0),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(e.key, style: const TextStyle(fontWeight: FontWeight.bold)),
+                  Text('${(e.value / 1000).toStringAsFixed(2)} Toneladas', style: const TextStyle(color: AppColors.performanceGreen, fontFamily: 'monospace')),
+                ],
+              ),
+            )).toList(),
+          ));
+        },
       ),
+      _MetricCard(
+         title: 'RESISTENCIA',
+         value: metrics.cardioMinutes.toStringAsFixed(0),
+         unit: 'Minutos',
+         trend: '${metrics.cardioTrend >= 0 ? '+' : ''}${metrics.cardioTrend.toStringAsFixed(1)}%',
+         trendColor: AppColors.accentCyan,
+         glowColor: AppColors.accentCyan,
+         child: const Icon(Icons.directions_run, color: AppColors.accentCyan, size: 14),
+         onTap: () {
+            _showMetricsBreakdown(context, "RESISTENCIA CARDIO", Text("Has acumulado ${metrics.cardioMinutes.toStringAsFixed(0)} minutos de entrenamiento cardiovascular este mes."));
+         },
+      ),
+      _MetricCard(
+         title: 'FRECUENCIA',
+         value: metrics.workoutDays.toString(),
+         unit: 'Días activos',
+         trend: '${metrics.workoutDaysTrend >= 0 ? '+' : ''}${metrics.workoutDaysTrend.toStringAsFixed(0)}%',
+         trendColor: AppColors.primary,
+         glowColor: AppColors.primary,
+         child: const Icon(Icons.calendar_today, color: AppColors.primary, size: 14),
+         onTap: () {
+            _showMetricsBreakdown(context, "FRECUENCIA DE ENTRENAMIENTO", Text("Has registrado entrenamientos en ${metrics.workoutDays} días distintos durante este mes."));
+         },
+      ),
+      _MetricCard(
+         title: 'INTENSIDAD',
+         value: metrics.intensityAvg.toStringAsFixed(1),
+         unit: 'KG AVG',
+         trend: '${metrics.intensityTrend >= 0 ? '+' : ''}${metrics.intensityTrend.toStringAsFixed(1)}%',
+         trendColor: AppColors.performanceGreen,
+         glowColor: AppColors.performanceGreen,
+         child: const Icon(Icons.show_chart, color: AppColors.performanceGreen, size: 14),
+         onTap: () {
+            _showMetricsBreakdown(context, "INTENSIDAD PROMEDIO", Text("El peso promedio levantado por serie en tus ejercicios de fuerza es de ${metrics.intensityAvg.toStringAsFixed(1)} kg."));
+         },
+      ),
+      _MetricCard(
+         title: 'MÚSCULO ESTRELLA',
+         value: metrics.favoriteMuscle,
+         unit: '${metrics.favoriteMuscleCount} Sesiones',
+         trend: 'Favorito',
+         trendColor: AppColors.accentCyan,
+         glowColor: AppColors.accentCyan,
+         child: const Icon(Icons.star, color: AppColors.accentCyan, size: 14),
+         onTap: () {
+           _showMetricsBreakdown(context, "MÚSCULO MÁS ENTRENADO", Text("Tu grupo muscular más trabajado este mes es: ${metrics.favoriteMuscle}."));
+         },
+      ),
+    ];
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth > 850) {
+          return Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: cards.asMap().entries.map((e) => Expanded(
+                child: Padding(
+                  padding: EdgeInsets.only(right: e.key == cards.length - 1 ? 0 : 12),
+                  child: e.value,
+                ),
+              )).toList(),
+            ),
+          );
+        } else {
+          return SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Row(
+              children: cards.asMap().entries.map((e) => Padding(
+                padding: EdgeInsets.only(right: e.key == cards.length - 1 ? 24 : 12),
+                child: e.value,
+              )).toList(),
+            ),
+          );
+        }
+      },
     );
   }
 }

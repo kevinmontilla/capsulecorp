@@ -97,6 +97,7 @@ class LargeActionCard extends StatelessWidget {
       child: Container(
         height: height,
         alignment: Alignment.center,
+        clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(
           color: isFilled ? baseColor : Theme.of(context).cardColor,
           borderRadius: BorderRadius.circular(20),
@@ -117,8 +118,11 @@ class LargeActionCard extends StatelessWidget {
             if (isFilled)
               Positioned(
                 right: -20,
-                bottom: -20,
-                child: Icon(icon, size: 150, color: Colors.white.withOpacity(0.1)),
+                top: -30,
+                bottom: -30,
+                child: Center(
+                  child: Icon(icon, size: 150, color: Colors.white.withOpacity(0.15)),
+                ),
               ),
               
             Padding(

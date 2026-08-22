@@ -77,10 +77,21 @@ class ExerciseCard extends StatelessWidget {
       builder: (ctx) => Dialog(
         backgroundColor: isDark ? const Color(0xFF231810) : Theme.of(context).cardColor,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
+        clipBehavior: Clip.antiAlias,
+        child: Theme(
+          data: Theme.of(context).copyWith(
+            scrollbarTheme: ScrollbarThemeData(
+              thumbColor: WidgetStateProperty.all(AppColors.primary.withOpacity(0.8)),
+              thickness: WidgetStateProperty.all(6),
+              radius: const Radius.circular(8),
+            ),
+          ),
+          child: Scrollbar(
+            thumbVisibility: true,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               // Header Image
               if (exerciseData['gifUrl'] != null)
@@ -173,6 +184,8 @@ class ExerciseCard extends StatelessWidget {
             ],
           ),
         ),
+        ),
+       ),
       ),
     );
   }

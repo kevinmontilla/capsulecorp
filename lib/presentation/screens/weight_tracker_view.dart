@@ -1069,7 +1069,15 @@ class _WeightLogChartState extends State<_WeightLogChart> {
                     gridData: FlGridData(
                       show: true, 
                       drawVerticalLine: false, 
-                      getDrawingHorizontalLine: (v) => FlLine(color: Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black.withOpacity(0.05), strokeWidth: 1),
+                      getDrawingHorizontalLine: (v) {
+                        if (widget.targetWeight != null && (v - widget.targetWeight!).abs() < 0.1) {
+                          return const FlLine(color: Colors.transparent, strokeWidth: 0);
+                        }
+                        return FlLine(
+                          color: Theme.of(context).brightness == Brightness.dark ? Colors.white.withOpacity(0.05) : Colors.black.withOpacity(0.05),
+                          strokeWidth: 1
+                        );
+                      }
                     ),
                     titlesData: FlTitlesData(
                       leftTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),

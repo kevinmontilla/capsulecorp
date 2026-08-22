@@ -26,9 +26,13 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   int _selectedIndex = 0;
+  int _previousIndex = 0;
 
   void _onNavigate(int index) {
     setState(() {
+      if (index == 1) { // If going to weight tracker
+        _previousIndex = _selectedIndex;
+      }
       _selectedIndex = index;
     });
   }
@@ -105,7 +109,10 @@ class _HomeScreenState extends State<HomeScreen> {
         height: 80,
         decoration: BoxDecoration(
           color: Theme.of(context).scaffoldBackgroundColor,
-          border: Border(top: BorderSide(color: Theme.of(context).dividerColor)),
+          border: Border(top: BorderSide(color: Colors.white.withOpacity(0.05))),
+          boxShadow: [
+            BoxShadow(color: Colors.black.withOpacity(0.2), blurRadius: 10, offset: const Offset(0, -5))
+          ]
         ),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceAround,
@@ -125,7 +132,7 @@ class _HomeScreenState extends State<HomeScreen> {
       case 0:
         return _HubView(onNavigate: _onNavigate, onRefresh: _refreshHub);
       case 1:
-        return WeightTrackerView(onBack: () => _onNavigate(0));
+        return WeightTrackerView(onBack: () => _onNavigate(_previousIndex));
       case 2:
         return StatsView(onNavigate: _onNavigate); 
       case 3:
