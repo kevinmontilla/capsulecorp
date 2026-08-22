@@ -735,7 +735,10 @@ class _GravityChamberChecklistState extends State<GravityChamberChecklist> {
       try {
         final List<dynamic> decoded = jsonDecode(jsonStr);
         setState(() {
-          _items = decoded.map((e) => _ChecklistItemModel.fromJson(e)).toList();
+          _items = decoded
+              .map((e) => _ChecklistItemModel.fromJson(e))
+              .where((e) => e.label.trim().isNotEmpty)
+              .toList();
         });
       } catch (e) {
         _seedDefault();
@@ -770,10 +773,11 @@ class _GravityChamberChecklistState extends State<GravityChamberChecklist> {
   }
 
   void _addItem(String label) {
+    if (label.trim().isEmpty) return;
     setState(() {
       _items.add(_ChecklistItemModel(
         id: DateTime.now().millisecondsSinceEpoch.toString(),
-        label: label,
+        label: label.trim(),
         isCompleted: false
       ));
     });
@@ -781,9 +785,10 @@ class _GravityChamberChecklistState extends State<GravityChamberChecklist> {
   }
 
   void _editItem(String id, String newLabel) {
+    if (newLabel.trim().isEmpty) return;
     setState(() {
       final item = _items.firstWhere((e) => e.id == id);
-      item.label = newLabel;
+      item.label = newLabel.trim();
     });
     _saveState();
   }
@@ -888,43 +893,63 @@ class _GravityChamberChecklistState extends State<GravityChamberChecklist> {
         ),
         const SizedBox(height: 16),
         Container(
+          width: double.infinity,
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
             color: Theme.of(context).brightness == Brightness.dark ? AppColors.surfaceDark : Theme.of(context).cardColor, 
             borderRadius: BorderRadius.circular(16)
           ),
-          child: Column(
-            children: _items.map((item) {
-               return InkWell(
-                 onTap: () => _toggle(item.id),
-                 onLongPress: () => _showEditDialog(item),
-                 child: Padding(
-                   padding: const EdgeInsets.symmetric(vertical: 8),
-                   child: Row(
-                     children: [
-                       Container(
-                         width: 20, height: 20,
-                         decoration: BoxDecoration(
-                           color: item.isCompleted ? AppColors.primary : Colors.transparent,
-                           border: Border.all(color: item.isCompleted ? AppColors.primary : Colors.grey),
-                           shape: BoxShape.circle
-                         ),
-                         child: item.isCompleted ? const Icon(Icons.check, size: 12, color: Colors.white) : null,
+          child: _items.isEmpty
+            ? InkWell(
+                onTap: _showAddDialog,
+                borderRadius: BorderRadius.circular(12),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 16),
+                  child: Column(
+                    children: [
+                      Icon(Icons.playlist_add_check_rounded, color: Colors.grey[600], size: 28),
+                      const SizedBox(height: 8),
+                      Text(
+                        "SIN PROTOCOLOS ASIGNADOS\nToca aquí o el botón '+' para añadir un hábito",
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: Colors.grey[500], fontSize: 11, letterSpacing: 0.5, height: 1.4),
+                      ),
+                    ],
+                  ),
+                ),
+              )
+            : Column(
+                children: _items.map((item) {
+                   return InkWell(
+                     onTap: () => _toggle(item.id),
+                     onLongPress: () => _showEditDialog(item),
+                     child: Padding(
+                       padding: const EdgeInsets.symmetric(vertical: 8),
+                       child: Row(
+                         children: [
+                           Container(
+                             width: 20, height: 20,
+                             decoration: BoxDecoration(
+                               color: item.isCompleted ? AppColors.primary : Colors.transparent,
+                               border: Border.all(color: item.isCompleted ? AppColors.primary : Colors.grey),
+                               shape: BoxShape.circle
+                             ),
+                             child: item.isCompleted ? const Icon(Icons.check, size: 12, color: Colors.white) : null,
+                           ),
+                           const SizedBox(width: 12),
+                           Expanded(child: Text(item.label, style: TextStyle(color: item.isCompleted ? Colors.grey : (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black), decoration: item.isCompleted ? TextDecoration.lineThrough : null))),
+                           IconButton(
+                             icon: const Icon(Icons.close, size: 16, color: Colors.grey),
+                             padding: EdgeInsets.zero,
+                             constraints: const BoxConstraints(),
+                             onPressed: () => _confirmDelete(item),
+                           ),
+                         ],
                        ),
-                       const SizedBox(width: 12),
-                       Expanded(child: Text(item.label, style: TextStyle(color: item.isCompleted ? Colors.grey : (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black), decoration: item.isCompleted ? TextDecoration.lineThrough : null))),
-                       IconButton(
-                         icon: const Icon(Icons.close, size: 16, color: Colors.grey),
-                         padding: EdgeInsets.zero,
-                         constraints: const BoxConstraints(),
-                         onPressed: () => _confirmDelete(item),
-                       ),
-                     ],
-                   ),
-                 ),
-               );
-            }).toList()
-          ),
+                     ),
+                   );
+                }).toList()
+              ),
         ),
     ]);
   }
