@@ -1045,25 +1045,36 @@ class _RoutineFormState extends State<_RoutineForm> {
              const SizedBox(height: 24),
              const Text("REPETIR", style: TextStyle(color: Colors.grey, fontSize: 12)),
              const SizedBox(height: 8),
-             Wrap(
-               spacing: 8,
+             Row(
+               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                children: List.generate(7, (i) {
                  final day = i + 1;
                  final isSelected = _selectedDays.contains(day);
-                 return ChoiceChip(
-                   label: Text(['L','M','M','J','V','S','D'][i]),
-                   selected: isSelected,
-                   selectedColor: AppColors.primary,
-                   backgroundColor: Colors.transparent,
-                   shape: const CircleBorder(),
-                   side: BorderSide(color: isSelected ? AppColors.primary : Colors.grey.withOpacity(0.5)),
-                   showCheckmark: false,
-                   labelStyle: TextStyle(color: isSelected ? (Theme.of(context).brightness == Brightness.dark ? Colors.black : Colors.white) : Colors.grey),
-                   onSelected: (v) {
+                 return GestureDetector(
+                   onTap: () {
                      setState(() {
-                       if (v) _selectedDays.add(day); else _selectedDays.remove(day);
+                       if (isSelected) _selectedDays.remove(day); else _selectedDays.add(day);
                      });
                    },
+                   child: Container(
+                     width: 36,
+                     height: 36,
+                     decoration: BoxDecoration(
+                       color: isSelected ? AppColors.primary : Colors.transparent,
+                       shape: BoxShape.circle,
+                       border: Border.all(color: isSelected ? AppColors.primary : Colors.grey.withOpacity(0.5)),
+                     ),
+                     child: Center(
+                       child: Text(
+                         ['L','M','M','J','V','S','D'][i],
+                         style: TextStyle(
+                           color: isSelected ? (Theme.of(context).brightness == Brightness.dark ? Colors.black : Colors.white) : Colors.grey,
+                           fontWeight: FontWeight.bold,
+                           fontSize: 12
+                         ),
+                       ),
+                     ),
+                   ),
                  );
                }),
              ),
