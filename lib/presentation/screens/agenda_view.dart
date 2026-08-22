@@ -10,6 +10,7 @@ import '../../core/services/sync_service.dart';
 import 'dart:async' as dart_async;
 import 'dart:math' as math;
 import '../../data/repository/workout_repository.dart';
+import 'catalog_view.dart';
 
 class AgendaView extends StatefulWidget {
   const AgendaView({super.key});
@@ -876,7 +877,6 @@ class _RoutineForm extends StatefulWidget {
 class _RoutineFormState extends State<_RoutineForm> {
   final _titleCtrl = TextEditingController();
   final _descCtrl = TextEditingController();
-  final _muscleCtrl = TextEditingController(); // Or dropdown
   TimeOfDay _time = const TimeOfDay(hour: 12, minute: 0);
   int _duration = 60;
   List<int> _selectedDays = [];
@@ -888,11 +888,10 @@ class _RoutineFormState extends State<_RoutineForm> {
     if (widget.initialRoutine != null) {
       _titleCtrl.text = widget.initialRoutine!.title;
       _descCtrl.text = widget.initialRoutine!.description;
-      _muscleCtrl.text = widget.initialRoutine!.muscleGroup;
       _time = widget.initialRoutine!.startTime;
       _duration = widget.initialRoutine!.durationMinutes;
       _selectedDays = List.from(widget.initialRoutine!.repeatDays);
-      _exercises = List.from(widget.initialRoutine!.exercises ?? []);
+      _exercises = List.from(widget.initialRoutine!.exercises);
     } else {
       if (widget.initialTime != null) {
         _time = widget.initialTime!;
@@ -901,6 +900,37 @@ class _RoutineFormState extends State<_RoutineForm> {
         _selectedDays = [widget.initialDay!];
       }
     }
+  }
+
+  String get _computedMuscleGroup {
+    if (_exercises.isEmpty) return 'Mixto';
+    final groups = _exercises.map((e) => e.muscleGroup.toLowerCase()).toSet();
+    if (groups.length == 1) return _exercises.first.muscleGroup;
+    return 'Mixto';
+  }
+
+  void _addExercise() {
+     Navigator.push(context, MaterialPageRoute(builder: (_) => Scaffold(
+        appBar: AppBar(title: const Text('SELECCIONAR EJERCICIO'), backgroundColor: AppColors.surfaceDark, elevation: 0),
+        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+        body: CatalogView(
+           isSelectionMode: true,
+           onSelect: (ex) {
+             Navigator.pop(context);
+             setState(() {
+                _exercises.add(RoutineExercise(
+                   id: DateTime.now().millisecondsSinceEpoch.toString(),
+                   exerciseId: ex['id'].toString(),
+                   name: ex['name'] ?? '',
+                   muscleGroup: ex['muscleGroup'] ?? 'Mixto',
+                   type: 'reps',
+                   targetSets: 0,
+                   targetReps: 0,
+                ));
+             });
+           }
+        )
+     )));
   }
 
   @override
@@ -915,8 +945,6 @@ class _RoutineFormState extends State<_RoutineForm> {
              const Text("PROGRAMAR MISIÓN", style: TextStyle(color: AppColors.primary, fontSize: 18, fontWeight: FontWeight.bold, letterSpacing: 1.5)),
              const SizedBox(height: 24),
              TextField(controller: _titleCtrl, style: const TextStyle(color: Colors.white), decoration: InputDecoration(labelText: "Título", labelStyle: const TextStyle(color: Colors.grey), contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16), isDense: true, enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: Colors.grey.withOpacity(0.3))), focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: AppColors.primary)))),
-             const SizedBox(height: 16),
-             TextField(controller: _muscleCtrl, style: const TextStyle(color: Colors.white), decoration: InputDecoration(labelText: "Grupo Muscular / Tipo", labelStyle: const TextStyle(color: Colors.grey), contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16), isDense: true, enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: Colors.grey.withOpacity(0.3))), focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: AppColors.primary)))),
              const SizedBox(height: 16),
              Row(
                children: [
@@ -934,20 +962,86 @@ class _RoutineFormState extends State<_RoutineForm> {
                  ),
                  const SizedBox(width: 16),
                  Expanded(
-                   child: InputDecorator(
+                   child: DropdownButtonFormField<int>(
+                     value: _duration,
+                     dropdownColor: AppColors.surfaceDark,
+                     isExpanded: true,
+                     iconSize: 20,
                      decoration: InputDecoration(labelText: "Duración (min)", labelStyle: const TextStyle(color: Colors.grey), contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16), isDense: true, enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: Colors.grey.withOpacity(0.3)))),
-                     child: DropdownButton<int>(
-                       value: _duration,
-                       dropdownColor: AppColors.surfaceDark,
-                       underline: Container(),
-                       style: const TextStyle(color: Colors.white),
-                       onChanged: (v) => setState(() => _duration = v!),
-                       items: [30, 45, 60, 90, 120].map((e) => DropdownMenuItem(value: e, child: Text("$e min"))).toList(),
-                     ),
+                     style: const TextStyle(color: Colors.white),
+                     onChanged: (v) => setState(() => _duration = v!),
+                     items: [30, 45, 60, 90, 120].map((e) => DropdownMenuItem(value: e, child: Text("$e min"))).toList(),
                    ),
                  ),
                ],
              ),
+             const SizedBox(height: 24),
+             Row(
+               mainAxisAlignment: MainAxisAlignment.spaceBetween,
+               children: [
+                 const Text("EJERCICIOS", style: TextStyle(color: Colors.grey, fontSize: 12)),
+                 TextButton.icon(
+                   onPressed: _addExercise, 
+                   icon: const Icon(Icons.add, size: 16, color: AppColors.primary), 
+                   label: const Text("Agregar", style: TextStyle(color: AppColors.primary, fontSize: 12))
+                 )
+               ],
+             ),
+             if (_exercises.isEmpty)
+               Container(
+                 padding: const EdgeInsets.all(16),
+                 decoration: BoxDecoration(color: Colors.grey.withOpacity(0.1), borderRadius: BorderRadius.circular(12)),
+                 child: const Center(child: Text("Sin ejercicios. Se calculará músculo mixto.", style: TextStyle(color: Colors.grey, fontSize: 12))),
+               )
+             else
+               ListView.builder(
+                 shrinkWrap: true,
+                 physics: const NeverScrollableScrollPhysics(),
+                 itemCount: _exercises.length,
+                 itemBuilder: (context, i) {
+                   final ex = _exercises[i];
+                   return Container(
+                     margin: const EdgeInsets.only(bottom: 8),
+                     padding: const EdgeInsets.all(12),
+                     decoration: BoxDecoration(color: AppColors.surfaceDark, borderRadius: BorderRadius.circular(12), border: Border.all(color: Colors.grey.withOpacity(0.2))),
+                     child: Column(
+                       crossAxisAlignment: CrossAxisAlignment.start,
+                       children: [
+                         Row(
+                           children: [
+                             Expanded(child: Text(ex.name, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold))),
+                             IconButton(icon: const Icon(Icons.close, size: 16, color: Colors.red), onPressed: () => setState(() => _exercises.removeAt(i)), padding: EdgeInsets.zero, constraints: const BoxConstraints(), splashRadius: 16),
+                           ],
+                         ),
+                         const SizedBox(height: 8),
+                         Row(
+                           children: [
+                             Expanded(
+                               child: TextFormField(
+                                 initialValue: ex.targetSets > 0 ? ex.targetSets.toString() : '',
+                                 keyboardType: TextInputType.number,
+                                 style: const TextStyle(color: Colors.white, fontSize: 13),
+                                 decoration: InputDecoration(labelText: "Series (opc)", hintText: "Recomendadas", hintStyle: TextStyle(color: Colors.grey[600], fontSize: 11), labelStyle: const TextStyle(color: Colors.grey, fontSize: 11), isDense: true, contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10), enabledBorder: OutlineInputBorder(borderSide: BorderSide(color: Colors.grey.withOpacity(0.3)))),
+                                 onChanged: (v) => _exercises[i] = RoutineExercise(id: ex.id, exerciseId: ex.exerciseId, name: ex.name, muscleGroup: ex.muscleGroup, type: ex.type, targetSets: int.tryParse(v) ?? 0, targetReps: ex.targetReps, targetDurationSeconds: ex.targetDurationSeconds),
+                               ),
+                             ),
+                             const SizedBox(width: 8),
+                             Expanded(
+                               child: TextFormField(
+                                 initialValue: ex.targetReps > 0 ? ex.targetReps.toString() : '',
+                                 keyboardType: TextInputType.number,
+                                 style: const TextStyle(color: Colors.white, fontSize: 13),
+                                 decoration: InputDecoration(labelText: "Repes (opc)", hintText: "Recomendadas", hintStyle: TextStyle(color: Colors.grey[600], fontSize: 11), labelStyle: const TextStyle(color: Colors.grey, fontSize: 11), isDense: true, contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10), enabledBorder: OutlineInputBorder(borderSide: BorderSide(color: Colors.grey.withOpacity(0.3)))),
+                                 onChanged: (v) => _exercises[i] = RoutineExercise(id: ex.id, exerciseId: ex.exerciseId, name: ex.name, muscleGroup: ex.muscleGroup, type: ex.type, targetSets: ex.targetSets, targetReps: int.tryParse(v) ?? 0, targetDurationSeconds: ex.targetDurationSeconds),
+                               ),
+                             ),
+                           ],
+                         )
+                       ],
+                     ),
+                   );
+                 },
+               ),
              const SizedBox(height: 24),
              const Text("REPETIR", style: TextStyle(color: Colors.grey, fontSize: 12)),
              const SizedBox(height: 8),
@@ -981,12 +1075,13 @@ class _RoutineFormState extends State<_RoutineForm> {
                  style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
                  onPressed: () {
                    if (_selectedDays.isEmpty) return;
-                   final finalTitle = _titleCtrl.text.isEmpty ? 'Rutina de ' + _muscleCtrl.text : _titleCtrl.text;
+                   final mGroup = _computedMuscleGroup;
+                   final finalTitle = _titleCtrl.text.isEmpty ? 'Rutina de $mGroup' : _titleCtrl.text;
                    widget.onSave(RoutineModel(
                      id: widget.initialRoutine?.id ?? DateTime.now().millisecondsSinceEpoch.toString(),
                      title: finalTitle,
                      description: _descCtrl.text,
-                     muscleGroup: _muscleCtrl.text,
+                     muscleGroup: mGroup,
                      startTime: _time,
                      durationMinutes: _duration,
                      repeatDays: _selectedDays,
