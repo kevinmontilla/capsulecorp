@@ -167,6 +167,34 @@ class _AgendaViewState extends State<AgendaView> {
     }
   }
 
+  List<List<RoutineModel>> _computeOverlappingGroups(List<RoutineModel> routines) {
+    if (routines.isEmpty) return [];
+    List<List<RoutineModel>> groups = [];
+    List<RoutineModel> currentGroup = [routines.first];
+    int currentGroupEnd = (routines.first.startTime.hour * 60 + routines.first.startTime.minute) + routines.first.durationMinutes;
+
+    for (int i = 1; i < routines.length; i++) {
+      final r = routines[i];
+      final startMin = r.startTime.hour * 60 + r.startTime.minute;
+      
+      if (startMin < currentGroupEnd) {
+        currentGroup.add(r);
+        final endMin = startMin + r.durationMinutes;
+        if (endMin > currentGroupEnd) {
+          currentGroupEnd = endMin;
+        }
+      } else {
+        groups.add(currentGroup);
+        currentGroup = [r];
+        currentGroupEnd = startMin + r.durationMinutes;
+      }
+    }
+    if (currentGroup.isNotEmpty) {
+      groups.add(currentGroup);
+    }
+    return groups;
+  }
+
   Widget _buildTimelineView(bool isRestDay) {
     final weekday = _selectedDate.weekday;
     final dailyRoutines = _routines.where((r) => r.repeatDays.contains(weekday)).toList();
@@ -176,6 +204,8 @@ class _AgendaViewState extends State<AgendaView> {
       final bMin = b.startTime.hour * 60 + b.startTime.minute;
       return aMin.compareTo(bMin);
     });
+
+    final overlappingGroups = _computeOverlappingGroups(dailyRoutines);
 
     final isDark = Theme.of(context).brightness == Brightness.dark;
     const hourHeight = 70.0;
@@ -217,162 +247,183 @@ class _AgendaViewState extends State<AgendaView> {
           ),
 
         Expanded(
-          child: SingleChildScrollView(
-            controller: _timelineScrollCtrl,
-            padding: const EdgeInsets.only(top: 8, bottom: 80),
-            child: SizedBox(
-              height: totalHeight,
-              child: Stack(
-                children: [
-                  // Hour Grid Lines and Labels
-                  Column(
-                    children: List.generate(24, (hour) {
-                      return InkWell(
-                        onTap: () {
-                          _showRoutineForm(
-                            context,
-                            initialTime: TimeOfDay(hour: hour, minute: 0),
-                            initialDay: _selectedDate.weekday,
-                          );
-                        },
-                        child: SizedBox(
-                          height: hourHeight,
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Container(
-                                width: 56,
-                                padding: const EdgeInsets.only(left: 14, top: 4),
-                                child: Text(
-                                  "${hour.toString().padLeft(2, '0')}:00",
-                                  style: TextStyle(
-                                    color: isDark ? Colors.grey[500] : Colors.grey[600],
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w600,
-                                    letterSpacing: 0.5,
-                                  ),
-                                ),
-                              ),
-                              Expanded(
-                                child: Container(
-                                  margin: const EdgeInsets.only(top: 10, right: 16),
-                                  height: 1,
-                                  color: Theme.of(context).dividerColor.withOpacity(0.4),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      );
-                    }),
-                  ),
-
-                  // Positioned Routine Cards on the Hourly Canvas
-                  for (final routine in dailyRoutines) ...[
-                    Builder(builder: (context) {
-                      final startMin = routine.startTime.hour * 60 + routine.startTime.minute;
-                      final topPos = (startMin / 60.0) * hourHeight;
-                      final cardHeight = math.max((routine.durationMinutes / 60.0) * hourHeight - 4.0, 52.0);
-                      final endHour = (startMin + routine.durationMinutes) ~/ 60;
-                      final endMin = (startMin + routine.durationMinutes) % 60;
-
-                      return Positioned(
-                        top: topPos,
-                        left: 64,
-                        right: 16,
-                        height: cardHeight,
-                        child: GestureDetector(
-                          onTap: () => _showRoutineForm(context, routine: routine),
-                          onLongPress: () => _showRoutineActionSheet(routine),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                            decoration: BoxDecoration(
-                              gradient: LinearGradient(
-                                colors: [
-                                  AppColors.primary.withOpacity(isRestDay ? 0.3 : 0.85),
-                                  AppColors.primary.withOpacity(isRestDay ? 0.2 : 0.65),
-                                ],
-                                begin: Alignment.topLeft,
-                                end: Alignment.bottomRight,
-                              ),
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(color: Colors.white.withOpacity(0.3), width: 1),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: AppColors.primary.withOpacity(0.25),
-                                  blurRadius: 8,
-                                  offset: const Offset(0, 3),
-                                )
-                              ],
-                            ),
-                            child: Row(
-                              children: [
-                                Container(
-                                  padding: const EdgeInsets.all(8),
-                                  decoration: BoxDecoration(
-                                    color: Colors.black.withOpacity(0.25),
-                                    borderRadius: BorderRadius.circular(8),
-                                  ),
-                                  child: const Icon(Icons.fitness_center, color: Colors.white, size: 18),
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      Text(
-                                        routine.title,
-                                        style: const TextStyle(
-                                          color: Colors.white,
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 14,
-                                        ),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final totalCanvasWidth = constraints.maxWidth - 64 - 16;
+              
+              return SingleChildScrollView(
+                controller: _timelineScrollCtrl,
+                padding: const EdgeInsets.only(top: 8, bottom: 80),
+                child: SizedBox(
+                  height: totalHeight,
+                  child: Stack(
+                    children: [
+                      // Hour Grid Lines and Labels
+                      Column(
+                        children: List.generate(24, (hour) {
+                          return InkWell(
+                            onTap: () {
+                              _showRoutineForm(
+                                context,
+                                initialTime: TimeOfDay(hour: hour, minute: 0),
+                                initialDay: _selectedDate.weekday,
+                              );
+                            },
+                            child: SizedBox(
+                              height: hourHeight,
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Container(
+                                    width: 56,
+                                    padding: const EdgeInsets.only(left: 14, top: 4),
+                                    child: Text(
+                                      "${hour.toString().padLeft(2, '0')}:00",
+                                      style: TextStyle(
+                                        color: isDark ? Colors.grey[500] : Colors.grey[600],
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w600,
+                                        letterSpacing: 0.5,
                                       ),
-                                      const SizedBox(height: 2),
-                                      Row(
-                                        children: [
-                                          Text(
-                                            "${routine.startTime.hour.toString().padLeft(2,'0')}:${routine.startTime.minute.toString().padLeft(2,'0')} - ${endHour.toString().padLeft(2,'0')}:${endMin.toString().padLeft(2,'0')}",
-                                            style: TextStyle(color: Colors.white.withOpacity(0.9), fontSize: 11, fontWeight: FontWeight.w600),
+                                    ),
+                                  ),
+                                  Expanded(
+                                    child: Container(
+                                      margin: const EdgeInsets.only(top: 10, right: 16),
+                                      height: 1,
+                                      color: Theme.of(context).dividerColor.withOpacity(0.4),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        }),
+                      ),
+
+                      // Positioned Routine Cards on the Hourly Canvas
+                      for (final group in overlappingGroups)
+                        for (int i = 0; i < group.length; i++) ...[
+                          Builder(builder: (context) {
+                            final routine = group[i];
+                            final startMin = routine.startTime.hour * 60 + routine.startTime.minute;
+                            final topPos = (startMin / 60.0) * hourHeight;
+                            final cardHeight = math.max((routine.durationMinutes / 60.0) * hourHeight - 4.0, 52.0);
+                            final endHour = (startMin + routine.durationMinutes) ~/ 60;
+                            final endMin = (startMin + routine.durationMinutes) % 60;
+                            
+                            final cardWidth = totalCanvasWidth / group.length;
+                            final leftOffset = 64.0 + (i * cardWidth);
+                            final rightOffset = 16.0 + ((group.length - 1 - i) * cardWidth);
+                            
+                            final mg = routine.muscleGroup.toLowerCase();
+                            Color baseColor = AppColors.primary;
+                            IconData iconData = Icons.fitness_center;
+                            
+                            if (mg.contains('pecho') || mg.contains('chest')) { baseColor = Colors.blue; iconData = Icons.monitor_weight; }
+                            else if (mg.contains('espalda') || mg.contains('back')) { baseColor = Colors.green; iconData = Icons.rowing; }
+                            else if (mg.contains('pierna') || mg.contains('leg')) { baseColor = Colors.orange; iconData = Icons.directions_run; }
+                            else if (mg.contains('brazo') || mg.contains('arm') || mg.contains('bicep') || mg.contains('tricep') || mg.contains('hombro') || mg.contains('shoulder')) { baseColor = Colors.purple; iconData = Icons.sports_gymnastics; }
+                            else if (mg.contains('cardio') || mg.contains('libre')) { baseColor = Colors.redAccent; iconData = Icons.favorite; }
+
+                            return Positioned(
+                              top: topPos,
+                              left: leftOffset,
+                              right: rightOffset,
+                              height: cardHeight,
+                              child: GestureDetector(
+                                onTap: () => _showRoutineForm(context, routine: routine),
+                                onLongPress: () => _showRoutineActionSheet(routine),
+                                child: Container(
+                                  padding: EdgeInsets.symmetric(horizontal: group.length > 1 ? 8 : 14, vertical: 8),
+                                  margin: EdgeInsets.only(left: i > 0 ? 4 : 0),
+                                  decoration: BoxDecoration(
+                                    gradient: LinearGradient(
+                                      colors: [
+                                        baseColor.withOpacity(isRestDay ? 0.3 : 0.85),
+                                        baseColor.withOpacity(isRestDay ? 0.2 : 0.65),
+                                      ],
+                                      begin: Alignment.topLeft,
+                                      end: Alignment.bottomRight,
+                                    ),
+                                    borderRadius: BorderRadius.circular(12),
+                                    border: Border.all(color: Colors.white.withOpacity(0.3), width: 1),
+                                    boxShadow: [
+                                      BoxShadow(
+                                        color: baseColor.withOpacity(0.25),
+                                        blurRadius: 8,
+                                        offset: const Offset(0, 3),
+                                      )
+                                    ],
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      if (group.length <= 2)
+                                        Container(
+                                          padding: const EdgeInsets.all(6),
+                                          decoration: BoxDecoration(
+                                            color: Colors.black.withOpacity(0.25),
+                                            borderRadius: BorderRadius.circular(8),
                                           ),
-                                          const SizedBox(width: 8),
-                                          Container(
-                                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                                            decoration: BoxDecoration(
-                                              color: Colors.black.withOpacity(0.3),
-                                              borderRadius: BorderRadius.circular(4),
+                                          child: Icon(iconData, color: Colors.white, size: group.length == 2 ? 14 : 18),
+                                        ),
+                                      if (group.length <= 2) const SizedBox(width: 8),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          mainAxisAlignment: MainAxisAlignment.center,
+                                          children: [
+                                            Text(
+                                              routine.title,
+                                              style: TextStyle(
+                                                color: Colors.white,
+                                                fontWeight: FontWeight.bold,
+                                                fontSize: group.length > 2 ? 11 : 14,
+                                              ),
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
                                             ),
-                                            child: Text(
-                                              routine.muscleGroup.toUpperCase(),
-                                              style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.bold),
+                                            const SizedBox(height: 2),
+                                            Row(
+                                              children: [
+                                                Flexible(
+                                                  child: Text(
+                                                    "${routine.startTime.hour.toString().padLeft(2,'0')}:${routine.startTime.minute.toString().padLeft(2,'0')} - ${endHour.toString().padLeft(2,'0')}:${endMin.toString().padLeft(2,'0')}",
+                                                    style: TextStyle(color: Colors.white.withOpacity(0.9), fontSize: group.length > 2 ? 9 : 10, fontWeight: FontWeight.w600),
+                                                    maxLines: 1,
+                                                    overflow: TextOverflow.ellipsis,
+                                                  ),
+                                                ),
+                                                if (group.length == 1) ...[
+                                                  const SizedBox(width: 8),
+                                                  Flexible(
+                                                    child: Container(
+                                                      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                                                      decoration: BoxDecoration(
+                                                        color: Colors.black.withOpacity(0.3),
+                                                        borderRadius: BorderRadius.circular(4),
+                                                      ),
+                                                      child: Text(
+                                                        routine.muscleGroup.toUpperCase(),
+                                                        style: const TextStyle(color: Colors.white, fontSize: 8, fontWeight: FontWeight.bold),
+                                                        maxLines: 1,
+                                                        overflow: TextOverflow.ellipsis,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ],
+                                              ],
                                             ),
-                                          ),
-                                        ],
+                                          ],
+                                        ),
                                       ),
                                     ],
                                   ),
                                 ),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                                  decoration: BoxDecoration(
-                                    color: Colors.white.withOpacity(0.2),
-                                    borderRadius: BorderRadius.circular(8),
-                                  ),
-                                  child: Text(
-                                    "${routine.durationMinutes}m",
-                                    style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      );
-                    }),
-                  ],
+                              ),
+                            );
+                          }),
+                        ],
 
                   // Real-time Current Hour/Minute Marker Line (if viewing today)
                   if (isToday)
@@ -417,8 +468,10 @@ class _AgendaViewState extends State<AgendaView> {
                 ],
               ),
             ),
-          ),
-        ),
+          ); // SingleChildScrollView end
+         }, // LayoutBuilder builder end
+        ), // LayoutBuilder end
+        ), // Expanded end
       ],
     );
   }
