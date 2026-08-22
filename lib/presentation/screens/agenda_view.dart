@@ -956,12 +956,24 @@ class _RoutineFormState extends State<_RoutineForm> {
                  Expanded(
                    child: InkWell(
                      onTap: () async {
-                       final t = await showTimePicker(context: context, initialTime: _time);
+                       final t = await showTimePicker(
+                         context: context, 
+                         initialTime: _time,
+                         builder: (context, child) {
+                           return MediaQuery(
+                             data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: false),
+                             child: child!,
+                           );
+                         },
+                       );
                        if (t != null) setState(() => _time = t);
                      },
                      child: InputDecorator(
                        decoration: InputDecoration(labelText: "Hora Inicio", labelStyle: const TextStyle(color: Colors.grey), contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16), isDense: true, enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: Colors.grey.withOpacity(0.3)))),
-                       child: Text("${_time.hour}:${_time.minute.toString().padLeft(2,'0')}", style: const TextStyle(color: Colors.white)),
+                       child: Text(
+                         "${_time.hourOfPeriod == 0 ? 12 : _time.hourOfPeriod}:${_time.minute.toString().padLeft(2,'0')} ${_time.period == DayPeriod.am ? 'AM' : 'PM'}", 
+                         style: const TextStyle(color: Colors.white)
+                       ),
                      ),
                    ),
                  ),
