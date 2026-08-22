@@ -40,8 +40,10 @@ class _OnboardingViewState extends State<OnboardingView> {
     if (mounted) {
       setState(() => _isLoading = false);
       if (cred != null) {
-        // Just wait for SyncService listeners to pull metadata.
-        // The wrapper will auto-navigate if profile_completed comes down.
+        if (_storage.getBool('profile_completed') == true) {
+          widget.onComplete();
+          return;
+        }
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Sincronizando perfil...")));
         // If after 5 seconds it doesn't navigate, it means they don't have profile in cloud
         Future.delayed(const Duration(seconds: 5), () {

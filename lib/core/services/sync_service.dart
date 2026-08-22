@@ -462,24 +462,39 @@ class SyncService {
         if (snapshot.exists && snapshot.data() != null) {
           final data = snapshot.data()!;
           data.forEach((key, value) async {
-             // To avoid endless loop, check if it's different. But SharedPreferences set is idempotent mostly.
+             final prefs = await SharedPreferences.getInstance();
              if (value is String) {
                final current = StorageService().getString(key);
-                 if (current != value) {
-                    // Direct set to avoid triggering pushMetadata again
-                    final prefs = await SharedPreferences.getInstance();
-                    await prefs.setString(key, value);
-                    _syncUpdateController.add(key);
-                 }
-               } else if (value is int) {
-                 final current = StorageService().getInt(key);
-                 if (current != value) {
-                    final prefs = await SharedPreferences.getInstance();
-                    await prefs.setInt(key, value);
-                    _syncUpdateController.add(key);
-                 }
+               if (current != value) {
+                  await prefs.setString(key, value);
+                  _syncUpdateController.add(key);
                }
-            });
+             } else if (value is bool) {
+               final current = StorageService().getBool(key);
+               if (current != value) {
+                  await prefs.setBool(key, value);
+                  _syncUpdateController.add(key);
+               }
+             } else if (value is int) {
+               final current = StorageService().getInt(key);
+               if (current != value) {
+                  await prefs.setInt(key, value);
+                  _syncUpdateController.add(key);
+               }
+             } else if (value is double) {
+               final current = StorageService().getDouble(key);
+               if (current != value) {
+                  await prefs.setDouble(key, value);
+                  _syncUpdateController.add(key);
+               }
+             } else if (value is num) {
+               final current = StorageService().getDouble(key);
+               if (current != value.toDouble()) {
+                  await prefs.setDouble(key, value.toDouble());
+                  _syncUpdateController.add(key);
+               }
+             }
+          });
           debugPrint("Local metadata updated from Cloud.");
         }
       } catch (e) {

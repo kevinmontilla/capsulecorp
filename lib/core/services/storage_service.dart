@@ -25,7 +25,12 @@ class StorageService {
   }
   
   bool? getBool(String key) => _prefs.getBool(key);
-  Future<void> setBool(String key, bool value) => _prefs.setBool(key, value);
+  Future<void> setBool(String key, bool value) async {
+    await _prefs.setBool(key, value);
+    if (key == 'profile_completed' || key.startsWith('user_')) {
+      _tryPushMetadata(key, value);
+    }
+  }
 
   int? getInt(String key) => _prefs.getInt(key);
   Future<void> setInt(String key, int value) async {
