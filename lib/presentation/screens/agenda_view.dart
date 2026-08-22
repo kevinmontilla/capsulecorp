@@ -27,6 +27,7 @@ class _AgendaViewState extends State<AgendaView> {
   // 0=None, 1=Trained, 2=Rest
   int _todayStatus = 0; 
   DateTime _calendarMonth = DateTime(DateTime.now().year, DateTime.now().month, 1);
+  final GlobalKey<_DateSelectorStripState> _stripKey = GlobalKey<_DateSelectorStripState>();
   final GlobalKey _detailsKey = GlobalKey();
   final ScrollController _calendarScrollCtrl = ScrollController();
   dart_async.StreamSubscription<String>? _syncSub;
@@ -108,6 +109,10 @@ class _AgendaViewState extends State<AgendaView> {
                           _selectedDate = DateTime.now();
                           _loadDailyStatus();
                         });
+                        _stripKey.currentState?.scrollToToday();
+                        if (_viewMode == 1 && _calendarScrollCtrl.hasClients) {
+                          _calendarScrollCtrl.animateTo(0, duration: const Duration(milliseconds: 300), curve: Curves.easeInOut);
+                        }
                       }
                     ),
                   ]
@@ -156,6 +161,7 @@ class _AgendaViewState extends State<AgendaView> {
     return Column(
       children: [
         _DateSelectorStrip(
+          key: _stripKey,
           selectedDate: _selectedDate, 
           onDateSelected: (d) {
              setState(() { 
@@ -366,7 +372,7 @@ class _ViewToggleButton extends StatelessWidget {
 class _DateSelectorStrip extends StatefulWidget {
   final DateTime selectedDate;
   final Function(DateTime) onDateSelected;
-  const _DateSelectorStrip({required this.selectedDate, required this.onDateSelected});
+  const _DateSelectorStrip({super.key, required this.selectedDate, required this.onDateSelected});
 
   @override
   State<_DateSelectorStrip> createState() => _DateSelectorStripState();
@@ -382,6 +388,10 @@ class _DateSelectorStripState extends State<_DateSelectorStrip> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _scrollToCenter(animate: false);
     });
+  }
+
+  void scrollToToday({bool animate = true}) {
+    _scrollToDate(DateTime.now(), animate: animate);
   }
 
   void _scrollToDate(DateTime date, {bool animate = true}) {
