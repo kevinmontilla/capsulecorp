@@ -911,7 +911,12 @@ class _RoutineFormState extends State<_RoutineForm> {
 
   void _addExercise() {
      Navigator.push(context, MaterialPageRoute(builder: (_) => Scaffold(
-        appBar: AppBar(title: const Text('SELECCIONAR EJERCICIO'), backgroundColor: AppColors.surfaceDark, elevation: 0),
+        appBar: AppBar(
+          title: const Text('SELECCIONAR EJERCICIO', style: TextStyle(fontWeight: FontWeight.w900, fontStyle: FontStyle.italic, letterSpacing: 1.5, fontSize: 16)),
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+          centerTitle: true,
+        ),
         backgroundColor: Theme.of(context).scaffoldBackgroundColor,
         body: CatalogView(
            isSelectionMode: true,

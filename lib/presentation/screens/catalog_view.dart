@@ -143,6 +143,15 @@ class _CatalogViewState extends State<CatalogView> {
         return name.contains(_searchQuery);
       }).toList();
     }
+    
+    results.sort((a, b) {
+      final aFav = _favorites.contains(a['id'].toString());
+      final bFav = _favorites.contains(b['id'].toString());
+      if (aFav && !bFav) return -1;
+      if (!aFav && bFav) return 1;
+      return 0;
+    });
+
     setState(() {
       _filteredExercises = results;
     });
