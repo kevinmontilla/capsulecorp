@@ -205,10 +205,18 @@ class _StatsViewState extends ConsumerState<StatsView> {
                         }
                      }
 
+                     String subtitle = e.muscleGroup.toUpperCase();
+                     if (subtitle == 'MIXED') subtitle = 'MIXTO';
+                     else if (subtitle == 'CHEST') subtitle = 'PECHO';
+                     else if (subtitle == 'BACK') subtitle = 'ESPALDA';
+                     else if (subtitle == 'LEGS') subtitle = 'PIERNAS';
+                     else if (subtitle == 'SHOULDERS') subtitle = 'HOMBROS';
+                     else if (subtitle == 'ARMS') subtitle = 'BRAZOS';
+
                      final data = ExerciseData(
                        e,
                        e.name, 
-                       '${e.muscleGroup.toUpperCase()}', // Subtitle 
+                       subtitle, 
                        icon, 
                        prev, 
                        curr, 
@@ -314,7 +322,7 @@ class _StatsViewState extends ConsumerState<StatsView> {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      backgroundColor: const Color(0xFF231810),
+      backgroundColor: const Color(0xFF1E1E1E),
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
       builder: (context) => _AddRecordForm(onSave: _addNewRecord),
     );
@@ -410,7 +418,7 @@ class _AddRecordFormState extends State<_AddRecordForm> {
                 TextField(
                   controller: _newExerciseController,
                   style: const TextStyle(color: Colors.white),
-                  decoration: const InputDecoration(labelText: 'Nombre del Ejercicio', labelStyle: TextStyle(color: Colors.grey), enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: Colors.grey))),
+                  decoration: const InputDecoration(labelText: 'Nombre del Ejercicio', labelStyle: TextStyle(color: Colors.grey)),
                 ),
                 const SizedBox(height: 16),
                 DropdownButtonFormField<String>(
@@ -433,7 +441,7 @@ class _AddRecordFormState extends State<_AddRecordForm> {
                   controller: _setsController,
                   keyboardType: TextInputType.number,
                   style: const TextStyle(color: Colors.white),
-                  decoration: const InputDecoration(labelText: 'Series', labelStyle: TextStyle(color: Colors.grey), enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: Colors.grey))),
+                  decoration: const InputDecoration(labelText: 'Series', labelStyle: TextStyle(color: Colors.grey)),
                 ),
               ),
               const SizedBox(width: 16),
@@ -442,7 +450,7 @@ class _AddRecordFormState extends State<_AddRecordForm> {
                   controller: _repsController,
                   keyboardType: TextInputType.number,
                   style: const TextStyle(color: Colors.white),
-                  decoration: const InputDecoration(labelText: 'Repeticiones', labelStyle: TextStyle(color: Colors.grey), enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: Colors.grey))),
+                  decoration: const InputDecoration(labelText: 'Repeticiones', labelStyle: TextStyle(color: Colors.grey)),
                 ),
               ),
               const SizedBox(width: 16),
@@ -451,7 +459,7 @@ class _AddRecordFormState extends State<_AddRecordForm> {
                   controller: _weightController,
                   keyboardType: TextInputType.number,
                   style: const TextStyle(color: Colors.white),
-                  decoration: const InputDecoration(labelText: 'Peso (kg)', labelStyle: TextStyle(color: Colors.grey), enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: Colors.grey))),
+                  decoration: const InputDecoration(labelText: 'Peso (kg)', labelStyle: TextStyle(color: Colors.grey)),
                 ),
               ),
             ],
@@ -686,16 +694,39 @@ class _TransformationGaugeState extends State<_TransformationGauge> with SingleT
                 ),
                 const SizedBox(height: 12),
                 Row(
-                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                   children: [
-                     Text(formName, style: TextStyle(color: Colors.grey[600], fontSize: 10, fontWeight: FontWeight.bold)),
-                     Text(
-                       level < 13 ? 'Poder: ${p.toInt()} / ${nextGoal.toInt()}' : 'Poder: ${p.toInt()} (MAX)',
-                       style: TextStyle(fontSize: 12, color: Theme.of(context).textTheme.bodyLarge?.color, fontWeight: FontWeight.w900, fontFamily: 'monospace'),
-                     ),
-                     Text(level < 13 ? 'Siguiente: $nextFormName' : 'MAX LEVEL', style: TextStyle(color: Colors.grey[600], fontSize: 10, fontWeight: FontWeight.bold)),
-                   ]
-                )
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Text(
+                      level < 13 ? 'PODER: ${p.toInt()} / ${nextGoal.toInt()}' : 'PODER: ${p.toInt()} (MAX)',
+                      style: TextStyle(
+                        fontSize: 14, 
+                        color: Colors.white, 
+                        fontWeight: FontWeight.w900, 
+                        fontFamily: 'monospace',
+                        letterSpacing: 1.0,
+                        shadows: glowColor != Colors.transparent 
+                           ? [Shadow(color: glowColor.withOpacity(0.4 + (0.6 * pulse)), blurRadius: 10)]
+                           : null,
+                      ),
+                    ),
+                    Flexible(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Text('SIGUIENTE', style: TextStyle(color: Colors.grey[600], fontSize: 9, fontWeight: FontWeight.bold, letterSpacing: 1.0)),
+                          Text(
+                            level < 13 ? nextFormName : 'MAX', 
+                            style: TextStyle(color: Colors.grey[400], fontSize: 11, fontWeight: FontWeight.bold, letterSpacing: 0.5),
+                            textAlign: TextAlign.right,
+                            overflow: TextOverflow.ellipsis,
+                            maxLines: 1,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
               ],
             ),
           );
@@ -835,7 +866,7 @@ class _BattlePowerTrendCard extends StatelessWidget {
                                 child: const Icon(Icons.flash_on, color: AppColors.primary, size: 16),
                               ),
                               title: Text(title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
-                              subtitle: Text(DateFormat("dd MMM, HH:mm", "es").format(date), style: const TextStyle(fontSize: 12, color: Colors.grey)),
+                              subtitle: Text(DateFormat("dd MMM, h:mm a", "es").format(date).replaceAll('p. m.', 'pm').replaceAll('a. m.', 'am'), style: const TextStyle(fontSize: 12, color: Colors.grey)),
                               trailing: Text('+${points.toStringAsFixed(1)}', style: const TextStyle(color: AppColors.capsuleGreen, fontWeight: FontWeight.bold, fontFamily: 'monospace')),
                             );
                           },
@@ -863,7 +894,7 @@ class _BattlePowerTrendCard extends StatelessWidget {
         margin: const EdgeInsets.symmetric(horizontal: 16.0),
         height: 200, 
         decoration: BoxDecoration(
-          color: isDark ? const Color(0xFF231810) : Theme.of(context).cardColor, 
+          color: isDark ? const Color(0xFF1E1E1E) : Theme.of(context).cardColor,
           borderRadius: BorderRadius.circular(12),
           border: Border.all(color: AppColors.primary.withOpacity(0.2)),
           boxShadow: [
@@ -976,7 +1007,10 @@ class _BattlePowerTrendCard extends StatelessWidget {
                     ),
                   ),
                   borderData: FlBorderData(show: false),
-                  minY: 0, 
+                  minY: 0,
+                  maxY: (powerHistory.isEmpty || powerHistory.every((v) => v == 0)) 
+                      ? 100 
+                      : powerHistory.reduce(math.max) * 1.2,
                   lineBarsData: [
                     LineChartBarData(
                       spots: powerHistory.isEmpty 
@@ -1114,9 +1148,16 @@ class _ExerciseItem extends StatelessWidget {
                               backgroundColor: AppColors.primary.withOpacity(0.1),
                               child: Icon(data.icon, color: AppColors.primary, size: 16),
                             ),
-                            title: Text(DateFormat("dd MMM yyyy, HH:mm", "es").format(log.date), style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+                            title: Text(DateFormat("d 'de' MMM, h:mm a", "es").format(log.date).replaceAll('p. m.', 'pm').replaceAll('a. m.', 'am'), style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
                             subtitle: Text(detail, style: const TextStyle(fontSize: 12, color: Colors.grey)),
-                            trailing: Text(log.value.toStringAsFixed(1), style: const TextStyle(color: AppColors.capsuleGreen, fontWeight: FontWeight.bold, fontFamily: 'monospace')),
+                            trailing: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              crossAxisAlignment: CrossAxisAlignment.end,
+                              children: [
+                                const Text("PODER", style: TextStyle(fontSize: 9, color: Colors.grey, fontWeight: FontWeight.bold)),
+                                Text(log.value.toStringAsFixed(0), style: const TextStyle(color: AppColors.capsuleGreen, fontWeight: FontWeight.bold, fontFamily: 'monospace', fontSize: 16)),
+                              ],
+                            ),
                           );
                         },
                       ),
@@ -1136,7 +1177,7 @@ class _ExerciseItem extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-        color: Theme.of(context).brightness == Brightness.dark ? const Color(0xFF231810) : Theme.of(context).cardColor,
+        color: Theme.of(context).brightness == Brightness.dark ? const Color(0xFF1E1E1E) : Theme.of(context).cardColor,
         borderRadius: BorderRadius.circular(12),
         border: Border(left: BorderSide(color: data.accentColor, width: 2)),
         boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.1), blurRadius: 8)],
@@ -1167,11 +1208,15 @@ class _ExerciseItem extends StatelessWidget {
             children: [
               Row(
                 children: [
-                   Text(data.prevWeight, style: TextStyle(color: Colors.grey[600], fontSize: 12, decoration: TextDecoration.lineThrough)),
+                   if (data.prevWeight != '-') ...[
+                     Text(double.tryParse(data.prevWeight)?.toStringAsFixed(0) ?? data.prevWeight, style: TextStyle(color: Colors.grey[600], fontSize: 12, decoration: TextDecoration.lineThrough)),
+                     const SizedBox(width: 4),
+                     const Icon(Icons.arrow_forward, color: AppColors.primary, size: 12),
+                     const SizedBox(width: 4),
+                   ],
+                   Text(double.tryParse(data.currWeight)?.toStringAsFixed(0) ?? data.currWeight, style: TextStyle(color: Theme.of(context).textTheme.bodyLarge?.color, fontSize: 16, fontWeight: FontWeight.bold)),
                    const SizedBox(width: 4),
-                   const Icon(Icons.arrow_forward, color: AppColors.primary, size: 12),
-                   const SizedBox(width: 4),
-                   Text(data.currWeight, style: TextStyle(color: Theme.of(context).textTheme.bodyLarge?.color, fontSize: 16, fontWeight: FontWeight.bold)),
+                   const Text("PTS", style: TextStyle(color: Colors.grey, fontSize: 10, fontWeight: FontWeight.bold)),
                 ],
               ),
               const SizedBox(height: 6),

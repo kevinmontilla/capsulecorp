@@ -167,7 +167,7 @@ class _WeightTrackerViewState extends State<WeightTrackerView> {
                               colorScheme: const ColorScheme.dark(
                                 primary: AppColors.primary,
                                 onPrimary: Colors.white,
-                                surface: Color(0xFF231810),
+                                surface: Color(0xFF1E1E1E),
                                 onSurface: Colors.white,
                               ),
                             ),
@@ -262,7 +262,7 @@ class _WeightTrackerViewState extends State<WeightTrackerView> {
                               colorScheme: const ColorScheme.dark(
                                 primary: AppColors.primary,
                                 onPrimary: Colors.white,
-                                surface: Color(0xFF231810),
+                                surface: Color(0xFF1E1E1E),
                                 onSurface: Colors.white,
                               ),
                             ),

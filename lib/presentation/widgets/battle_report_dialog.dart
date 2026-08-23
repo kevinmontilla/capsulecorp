@@ -51,7 +51,7 @@ class _BattleReportDialogState extends State<BattleReportDialog> {
      showModalBottomSheet(
        context: context,
        isScrollControlled: true,
-       backgroundColor: const Color(0xFF231810),
+       backgroundColor: const Color(0xFF1E1E1E),
        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
        builder: (ctx) => FractionallySizedBox(
          heightFactor: 0.9,

@@ -99,7 +99,19 @@ class LargeActionCard extends StatelessWidget {
         alignment: Alignment.center,
         clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(
-          color: isFilled ? baseColor : Theme.of(context).cardColor,
+          color: isFilled ? baseColor : null,
+          gradient: isFilled 
+            ? null 
+            : RadialGradient(
+                center: Alignment.center,
+                radius: 1.2,
+                colors: [
+                  Theme.of(context).brightness == Brightness.dark 
+                      ? Colors.grey[800]! 
+                      : Colors.white,
+                  Theme.of(context).cardColor,
+                ]
+              ),
           borderRadius: BorderRadius.circular(20),
           border: isFilled 
             ? null 
@@ -113,6 +125,7 @@ class LargeActionCard extends StatelessWidget {
           ],
         ),
         child: Stack(
+          clipBehavior: Clip.none,
           children: [
             // Background decoration for filled card
             if (isFilled)

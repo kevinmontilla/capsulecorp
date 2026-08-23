@@ -75,10 +75,13 @@ class ExerciseCard extends StatelessWidget {
     showDialog(
       context: context,
       builder: (ctx) => Dialog(
-        backgroundColor: isDark ? const Color(0xFF231810) : Theme.of(context).cardColor,
+        insetPadding: const EdgeInsets.only(left: 20, right: 20, top: 24, bottom: 80),
+        backgroundColor: isDark ? const Color(0xFF1E1E1E) : Theme.of(context).cardColor,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         clipBehavior: Clip.antiAlias,
-        child: Theme(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 500),
+          child: Theme(
           data: Theme.of(context).copyWith(
             scrollbarTheme: ScrollbarThemeData(
               thumbColor: WidgetStateProperty.all(AppColors.primary.withOpacity(0.8)),
@@ -103,6 +106,7 @@ class ExerciseCard extends StatelessWidget {
                     child: Image.network(
                       exerciseData['gifUrl'],
                       fit: BoxFit.fitWidth,
+                      cacheWidth: 800,
                       errorBuilder: (c, e, s) => const Center(
                         child: Padding(
                           padding: EdgeInsets.all(32.0),
@@ -131,8 +135,8 @@ class ExerciseCard extends StatelessWidget {
                           IconButton(
                             icon: Icon(isFavorite ? Icons.star : Icons.star_border, color: isFavorite ? Colors.amber : Colors.grey, size: 28),
                             onPressed: () {
-                               onFavoriteToggle!();
                                Navigator.pop(ctx);
+                               onFavoriteToggle!();
                             },
                           ),
                       ],
@@ -184,10 +188,11 @@ class ExerciseCard extends StatelessWidget {
             ],
           ),
         ),
-        ),
        ),
       ),
-    );
+     ),
+    ),
+   );
   }
 
   @override
@@ -195,9 +200,14 @@ class ExerciseCard extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     
     return Card(
-      color: isDark ? const Color(0xFF231810) : Theme.of(context).cardColor,
+      color: isDark ? const Color(0xFF1E1E1E) : Theme.of(context).cardColor,
       margin: const EdgeInsets.only(bottom: 12),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: isFavorite 
+            ? BorderSide(color: AppColors.primary.withOpacity(0.5), width: 1)
+            : const BorderSide(color: Colors.transparent),
+      ),
       elevation: 2,
       shadowColor: Colors.black.withOpacity(0.2),
       child: InkWell(
@@ -221,6 +231,8 @@ class ExerciseCard extends StatelessWidget {
                   child: Image.network(
                     exerciseData['gifUrl'],
                     fit: BoxFit.cover,
+                    cacheWidth: 120,
+                    cacheHeight: 120,
                     errorBuilder: (c, e, s) => const Icon(Icons.image_not_supported, color: Colors.grey),
                   ),
                 ),

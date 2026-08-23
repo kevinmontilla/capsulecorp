@@ -131,7 +131,10 @@ class GamificationService {
     // Last 6 months
     for (int i = 5; i >= 0; i--) {
       // Last day of that month
-      final date = DateTime(now.year, now.month - i + 1, 0, 23, 59, 59); 
+      DateTime date = DateTime(now.year, now.month - i + 1, 0, 23, 59, 59); 
+      if (date.isAfter(now)) {
+        date = now;
+      }
       double p = _calculatePowerAt(date);
       history.add(p);
     }
@@ -143,7 +146,10 @@ class GamificationService {
     List<double> history = [];
     // Last 6 weeks
     for (int i = 5; i >= 0; i--) {
-      final date = now.subtract(Duration(days: i * 7));
+      DateTime date = now.subtract(Duration(days: i * 7));
+      if (date.isAfter(now)) {
+        date = now;
+      }
       double p = _calculatePowerAt(date);
       history.add(p);
     }

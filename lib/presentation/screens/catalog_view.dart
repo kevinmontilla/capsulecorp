@@ -105,9 +105,41 @@ class _CatalogViewState extends State<CatalogView> {
     }
   }
 
-  void _toggleFavorite(String id) {
+  Future<void> _toggleFavorite(String id) async {
+    final isFav = _favorites.contains(id);
+    final actionText = isFav ? 'quitar de' : 'añadir a';
+    
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: Theme.of(context).brightness == Brightness.dark 
+            ? const Color(0xFF1E1E1E) 
+            : Theme.of(context).cardColor,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Text('Confirmación'),
+        content: Text('¿Seguro que deseas $actionText favoritos?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('CANCELAR', style: TextStyle(color: Colors.grey)),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFFFF6D00), // AppColors.primary equivalent
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('CONFIRMAR'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm != true) return;
+
     setState(() {
-      if (_favorites.contains(id)) {
+      if (isFav) {
         _favorites.remove(id);
       } else {
         _favorites.add(id);
@@ -191,7 +223,7 @@ class _CatalogViewState extends State<CatalogView> {
                       hintStyle: TextStyle(color: Colors.grey[500]),
                       prefixIcon: Icon(Icons.search, color: AppColors.primary),
                       filled: true,
-                      fillColor: isDark ? const Color(0xFF231810) : Colors.grey[200],
+                      fillColor: isDark ? const Color(0xFF1E1E1E) : Colors.grey[200],
                       border: OutlineInputBorder(borderRadius: BorderRadius.circular(30), borderSide: BorderSide.none),
                     ),
                     onChanged: (val) {
@@ -204,13 +236,13 @@ class _CatalogViewState extends State<CatalogView> {
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 12),
                   decoration: BoxDecoration(
-                    color: isDark ? const Color(0xFF231810) : Colors.grey[200],
+                    color: isDark ? const Color(0xFF1E1E1E) : Colors.grey[200],
                     borderRadius: BorderRadius.circular(30),
                   ),
                   child: DropdownButtonHideUnderline(
                     child: DropdownButton<String>(
                       value: _selectedMuscle,
-                      dropdownColor: isDark ? const Color(0xFF231810) : Colors.white,
+                      dropdownColor: isDark ? const Color(0xFF1E1E1E) : Colors.white,
                       icon: const Icon(Icons.filter_list, color: AppColors.primary),
                       style: TextStyle(color: textColor, fontWeight: FontWeight.bold),
                       items: _muscleGroups.map((m) => DropdownMenuItem(value: m, child: Text(m))).toList(),
@@ -235,6 +267,8 @@ class _CatalogViewState extends State<CatalogView> {
                 : ListView.builder(
                     padding: EdgeInsets.only(left: 16, right: 16, top: 8, bottom: widget.onSelect != null ? 24 : 96),
                     itemCount: _filteredExercises.length,
+                    addAutomaticKeepAlives: false,
+                    addRepaintBoundaries: false,
                     itemBuilder: (context, index) {
                       final ex = _filteredExercises[index];
                       final id = ex['id'].toString();

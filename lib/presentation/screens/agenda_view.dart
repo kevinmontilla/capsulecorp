@@ -5,7 +5,7 @@ import '../../core/services/storage_service.dart';
 import 'package:intl/intl.dart';
 import '../../models/exercise.dart';
 import '../../data/repository/agenda_repository.dart';
-import '../widgets/battle_report_dialog.dart';
+
 import '../../core/services/sync_service.dart';
 import 'dart:async' as dart_async;
 import 'dart:math' as math;
@@ -62,7 +62,13 @@ class _AgendaViewState extends State<AgendaView> {
   void _loadDailyStatus() {
     final key = 'day_status_${DateFormat('yyyy-MM-dd').format(_selectedDate)}';
     setState(() {
-      _todayStatus = StorageService().getInt(key) ?? 0;
+      final manualStatus = StorageService().getInt(key);
+      if (manualStatus != null && manualStatus == 2) {
+         _todayStatus = 2; // Explicit rest
+      } else {
+         final hasSessions = WorkoutRepository().getForDate(_selectedDate).isNotEmpty;
+         _todayStatus = hasSessions ? 1 : (manualStatus ?? 0);
+      }
     });
   }
 
@@ -533,6 +539,7 @@ class _AgendaViewState extends State<AgendaView> {
   Widget _buildDailyRoutinesList(bool isRestDay, {bool shrinkWrap = false}) {
     final weekday = _selectedDate.weekday;
     final dailyRoutines = _routines.where((r) => r.repeatDays.contains(weekday)).toList();
+    final completedSessions = WorkoutRepository().getForDate(_selectedDate);
     
     dailyRoutines.sort((a, b) {
       final aMin = a.startTime.hour * 60 + a.startTime.minute;
@@ -542,34 +549,80 @@ class _AgendaViewState extends State<AgendaView> {
 
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
+    if (dailyRoutines.isEmpty && completedSessions.isEmpty) {
+      return Opacity(
+        opacity: isRestDay ? 0.5 : 1.0,
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24.0),
+            child: Text(
+              isRestDay ? "DÍA DE DESCANSO" : "SIN MISIONES NI ENTRENAMIENTO",
+              style: TextStyle(color: isDark ? Colors.grey[600] : Colors.grey[400], letterSpacing: 1.5, fontSize: 12),
+            ),
+          ),
+        ),
+      );
+    }
+
     return Opacity(
       opacity: isRestDay ? 0.5 : 1.0,
-      child: dailyRoutines.isEmpty 
-        ? Center(
-            child: Padding(
-              padding: const EdgeInsets.all(24.0),
-              child: Text(
-                isRestDay ? "DÍA DE DESCANSO" : "SIN MISIONES ASIGNADAS PARA ESTE DÍA",
-                style: TextStyle(color: isDark ? Colors.grey[600] : Colors.grey[400], letterSpacing: 1.5, fontSize: 12),
-              ),
+      child: ListView(
+        shrinkWrap: shrinkWrap,
+        physics: shrinkWrap ? const NeverScrollableScrollPhysics() : null,
+        children: [
+          if (dailyRoutines.isNotEmpty) ...[
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12.0, top: 4.0),
+              child: Text("MISIONES PROGRAMADAS", style: TextStyle(color: isDark ? Colors.grey[500] : Colors.grey[700], fontSize: 10, fontWeight: FontWeight.bold, letterSpacing: 1.2)),
             ),
-          )
-        : ListView.builder(
-            shrinkWrap: shrinkWrap,
-            physics: shrinkWrap ? const NeverScrollableScrollPhysics() : null,
-            itemCount: dailyRoutines.length,
-            itemBuilder: (context, index) {
-              final routine = dailyRoutines[index];
-              return _RoutineCard(
-                routine: routine, 
-                onEdit: () => _showRoutineForm(context, routine: routine),
-                onDelete: () async {
-                   await _repo.deleteRoutine(routine.id);
-                   _loadRoutines();
-                },
-              );
-            }
-          ),
+            ...dailyRoutines.map((routine) => _RoutineCard(
+              routine: routine, 
+              onEdit: () => _showRoutineForm(context, routine: routine),
+              onDelete: () async {
+                 await _repo.deleteRoutine(routine.id);
+                 _loadRoutines();
+              },
+            )),
+          ],
+          if (completedSessions.isNotEmpty) ...[
+            Padding(
+              padding: EdgeInsets.only(top: dailyRoutines.isNotEmpty ? 16.0 : 4.0, bottom: 12.0),
+              child: Text("REGISTRO DE SESIONES", style: TextStyle(color: AppColors.capsuleGreen, fontSize: 10, fontWeight: FontWeight.bold, letterSpacing: 1.2)),
+            ),
+            ...completedSessions.map((session) => Container(
+              margin: const EdgeInsets.only(bottom: 12),
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: isDark ? const Color(0xFF1E1E1E) : Colors.grey[100],
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: AppColors.capsuleGreen.withOpacity(0.3)),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.check_circle, color: AppColors.capsuleGreen, size: 24),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(session.title, style: TextStyle(color: Theme.of(context).textTheme.bodyLarge?.color, fontWeight: FontWeight.bold, fontSize: 14)),
+                        Text(session.description, style: TextStyle(color: Colors.grey[500], fontSize: 11)),
+                      ],
+                    ),
+                  ),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Text("${session.durationMinutes} min", style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                      Text("${session.calories.toInt()} kcal", style: const TextStyle(color: Colors.orange, fontSize: 10, fontWeight: FontWeight.bold)),
+                    ],
+                  )
+                ],
+              ),
+            )),
+          ]
+        ],
+      ),
     );
   }
 
@@ -594,6 +647,15 @@ class _AgendaViewState extends State<AgendaView> {
               ],
             ),
           ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceAround,
+              children: ['L', 'M', 'X', 'J', 'V', 'S', 'D'].map((e) => Expanded(
+                child: Center(child: Text(e, style: const TextStyle(color: Colors.grey, fontWeight: FontWeight.bold, fontSize: 12))),
+              )).toList(),
+            ),
+          ),
           GridView.builder(
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
@@ -607,7 +669,11 @@ class _AgendaViewState extends State<AgendaView> {
               final date = DateTime(_calendarMonth.year, _calendarMonth.month, dayNum);
               
               final statusKey = 'day_status_${DateFormat('yyyy-MM-dd').format(date)}';
-              final status = StorageService().getInt(statusKey) ?? 0;
+              int status = StorageService().getInt(statusKey) ?? 0;
+              if (status != 2) {
+                 final hasSessions = WorkoutRepository().getForDate(date).isNotEmpty;
+                 if (hasSessions) status = 1;
+              }
               
               final isSelected = date.year == _selectedDate.year && date.month == _selectedDate.month && date.day == _selectedDate.day;
 
@@ -790,6 +856,14 @@ class _DateSelectorStripState extends State<_DateSelectorStrip> {
         itemBuilder: (context, index) {
           final date = DateTime.now().add(Duration(days: index - _halfDayCount));
           final isSelected = date.day == widget.selectedDate.day && date.month == widget.selectedDate.month && date.year == widget.selectedDate.year;
+          
+          final statusKey = 'day_status_${DateFormat('yyyy-MM-dd').format(date)}';
+          int status = StorageService().getInt(statusKey) ?? 0;
+          if (status != 2) {
+             final hasSessions = WorkoutRepository().getForDate(date).isNotEmpty;
+             if (hasSessions) status = 1;
+          }
+
           return GestureDetector(
             onTap: () {
                widget.onDateSelected(date);
@@ -808,9 +882,13 @@ class _DateSelectorStripState extends State<_DateSelectorStrip> {
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Text(['L','M','M','J','V','S','D'][date.weekday-1], style: TextStyle(color: isSelected ? Colors.white : Colors.grey, fontSize: 10, fontWeight: FontWeight.bold)),
+                  Text(['L','M','X','J','V','S','D'][date.weekday-1], style: TextStyle(color: isSelected ? Colors.white : Colors.grey, fontSize: 10, fontWeight: FontWeight.bold)),
                   const SizedBox(height: 4),
                   Text(date.day.toString(), style: TextStyle(color: isSelected ? Colors.white : (Theme.of(context).brightness == Brightness.dark ? Colors.grey[400] : Colors.grey[600]), fontSize: 16, fontWeight: FontWeight.bold)),
+                  if (status == 1)
+                     Container(margin: const EdgeInsets.only(top:4), width: 4, height: 4, decoration: BoxDecoration(color: isSelected ? Colors.white : AppColors.capsuleGreen, shape: BoxShape.circle))
+                  else if (status == 2)
+                     Container(margin: const EdgeInsets.only(top:4), width: 4, height: 4, decoration: BoxDecoration(color: isSelected ? Colors.white : Colors.orange, shape: BoxShape.circle))
                 ],
               ),
             ),
@@ -968,7 +1046,7 @@ class _RoutineFormState extends State<_RoutineForm> {
            children: [
              const Text("PROGRAMAR MISIÓN", style: TextStyle(color: AppColors.primary, fontSize: 18, fontWeight: FontWeight.bold, letterSpacing: 1.5)),
              const SizedBox(height: 24),
-             TextField(controller: _titleCtrl, style: const TextStyle(color: Colors.white), decoration: InputDecoration(labelText: "Título", labelStyle: const TextStyle(color: Colors.grey), contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16), isDense: true, enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: Colors.grey.withOpacity(0.3))), focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: AppColors.primary)))),
+             TextField(controller: _titleCtrl, style: const TextStyle(color: Colors.white), decoration: const InputDecoration(labelText: "Título", labelStyle: TextStyle(color: Colors.grey), contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 16), isDense: true)),
              const SizedBox(height: 16),
              Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -1078,7 +1156,7 @@ class _RoutineFormState extends State<_RoutineForm> {
                                   dropdownColor: AppColors.surfaceDark,
                                   isExpanded: true,
                                   iconSize: 16,
-                                  decoration: InputDecoration(isDense: true, contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10), enabledBorder: OutlineInputBorder(borderSide: BorderSide(color: Colors.grey.withOpacity(0.3)))),
+                                  decoration: const InputDecoration(isDense: true, contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 10)),
                                   style: const TextStyle(color: Colors.white, fontSize: 13),
                                   onChanged: (v) {
                                     setState(() {
@@ -1103,7 +1181,7 @@ class _RoutineFormState extends State<_RoutineForm> {
                                     initialValue: ex.targetDurationSeconds > 0 ? (ex.targetDurationSeconds ~/ 60).toString() : '',
                                     keyboardType: TextInputType.number,
                                     style: const TextStyle(color: Colors.white, fontSize: 13),
-                                    decoration: InputDecoration(labelText: "Minutos", hintText: "Ej. 15", hintStyle: TextStyle(color: Colors.grey[600], fontSize: 11), labelStyle: const TextStyle(color: Colors.grey, fontSize: 11), floatingLabelBehavior: FloatingLabelBehavior.always, isDense: true, contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10), enabledBorder: OutlineInputBorder(borderSide: BorderSide(color: Colors.grey.withOpacity(0.3)))),
+                                    decoration: InputDecoration(labelText: "Minutos", hintText: "Ej. 15", hintStyle: TextStyle(color: Colors.grey[600], fontSize: 11), labelStyle: const TextStyle(color: Colors.grey, fontSize: 11), floatingLabelBehavior: FloatingLabelBehavior.always, isDense: true, contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10)),
                                     onChanged: (v) => _exercises[i] = RoutineExercise(id: ex.id, exerciseId: ex.exerciseId, name: ex.name, muscleGroup: ex.muscleGroup, type: ex.type, targetSets: _exercises[i].targetSets, targetReps: _exercises[i].targetReps, targetDurationSeconds: (int.tryParse(v) ?? 0) * 60),
                                   ),
                                 ),
@@ -1118,7 +1196,7 @@ class _RoutineFormState extends State<_RoutineForm> {
                                     initialValue: ex.targetSets > 0 ? ex.targetSets.toString() : '',
                                     keyboardType: TextInputType.number,
                                     style: const TextStyle(color: Colors.white, fontSize: 13),
-                                    decoration: InputDecoration(labelText: "Series (Opcional)", labelStyle: const TextStyle(color: Colors.grey, fontSize: 11), floatingLabelBehavior: FloatingLabelBehavior.always, isDense: true, contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10), enabledBorder: OutlineInputBorder(borderSide: BorderSide(color: Colors.grey.withOpacity(0.3)))),
+                                    decoration: const InputDecoration(labelText: "Series (Opcional)", labelStyle: TextStyle(color: Colors.grey, fontSize: 11), floatingLabelBehavior: FloatingLabelBehavior.always, isDense: true, contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 10)),
                                     onChanged: (v) => _exercises[i] = RoutineExercise(id: ex.id, exerciseId: ex.exerciseId, name: ex.name, muscleGroup: ex.muscleGroup, type: ex.type, targetSets: int.tryParse(v) ?? 0, targetReps: _exercises[i].targetReps, targetDurationSeconds: ex.targetDurationSeconds),
                                   ),
                                 ),
@@ -1129,7 +1207,7 @@ class _RoutineFormState extends State<_RoutineForm> {
                                     initialValue: ex.targetReps > 0 ? ex.targetReps.toString() : '',
                                     keyboardType: TextInputType.number,
                                     style: const TextStyle(color: Colors.white, fontSize: 13),
-                                    decoration: InputDecoration(labelText: "Repes (Opcional)", labelStyle: const TextStyle(color: Colors.grey, fontSize: 11), floatingLabelBehavior: FloatingLabelBehavior.always, isDense: true, contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10), enabledBorder: OutlineInputBorder(borderSide: BorderSide(color: Colors.grey.withOpacity(0.3)))),
+                                    decoration: const InputDecoration(labelText: "Repes (Opcional)", labelStyle: TextStyle(color: Colors.grey, fontSize: 11), floatingLabelBehavior: FloatingLabelBehavior.always, isDense: true, contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 10)),
                                     onChanged: (v) => _exercises[i] = RoutineExercise(id: ex.id, exerciseId: ex.exerciseId, name: ex.name, muscleGroup: ex.muscleGroup, type: ex.type, targetSets: _exercises[i].targetSets, targetReps: int.tryParse(v) ?? 0, targetDurationSeconds: ex.targetDurationSeconds),
                                   ),
                                 ),

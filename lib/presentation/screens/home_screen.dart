@@ -14,6 +14,7 @@ import 'package:capsule_corp_training/presentation/screens/profile_view.dart';
 import 'package:capsule_corp_training/presentation/widgets/home_components.dart';
 import 'package:capsule_corp_training/presentation/screens/catalog_view.dart';
 import 'package:capsule_corp_training/presentation/widgets/battle_report_dialog.dart';
+import 'package:capsule_corp_training/presentation/screens/workout_session_screen.dart';
 import '../../core/services/sync_service.dart';
 import 'dart:async' as dart_async;
 
@@ -192,9 +193,18 @@ class _BottomNavItem extends StatelessWidget {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(icon, color: isActive ? AppColors.primary : Colors.grey, shadows: isActive ? [ const Shadow(color: AppColors.primary, blurRadius: 8) ] : null),
+            Icon(icon, 
+                 color: isActive ? AppColors.primary : Colors.grey[600], 
+                 shadows: isActive ? [ Shadow(color: AppColors.primary.withOpacity(0.8), blurRadius: 12), Shadow(color: AppColors.primary.withOpacity(0.4), blurRadius: 24) ] : null
+            ),
             const SizedBox(height: 4),
-            Text(label, style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, letterSpacing: 1, color: isActive ? Theme.of(context).primaryColor : Theme.of(context).disabledColor)),
+            Text(label, style: TextStyle(
+                fontSize: 10, 
+                fontWeight: FontWeight.bold, 
+                letterSpacing: 1, 
+                color: isActive ? AppColors.primary : Colors.grey[600],
+                shadows: isActive ? [ Shadow(color: AppColors.primary.withOpacity(0.5), blurRadius: 8) ] : null,
+            )),
           ],
         ),
       ),
@@ -232,17 +242,17 @@ class ActionCommandCenter extends StatelessWidget {
                final repo = AgendaRepository();
                final todayRoutines = repo.getAllRoutines().where((r) => r.repeatDays.contains(now.weekday)).toList();
                
-               if (todayRoutines.isEmpty) {
+                if (todayRoutines.isEmpty) {
                   ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("No tienes misiones programadas para hoy.")));
                } else {
-                  showDialog(
-                    context: context,
-                    barrierDismissible: false,
-                    builder: (_) => BattleReportDialog(
-                      date: now,
-                      routines: todayRoutines, 
-                      onCompleted: () => onRefresh(),
-                    ),
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => WorkoutSessionScreen(
+                        routines: todayRoutines, 
+                        onCompleted: () => onRefresh(),
+                      ),
+                    )
                   );
                }
             }
@@ -262,16 +272,15 @@ class ActionCommandCenter extends StatelessWidget {
                 height: 90,
                 titleFontSize: 16,
                 onTap: () {
-                  // Show Battle Report with empty routines (allows adding ad-hoc)
-                  showDialog(
-                    context: context,
-                    barrierDismissible: false,
-                    builder: (_) => BattleReportDialog(
-                      date: DateTime.now(),
-                      routines: const [], 
-                      isFreeWorkout: true,
-                      onCompleted: () => onRefresh(),
-                    ),
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => WorkoutSessionScreen(
+                        routines: const [], 
+                        isFreeWorkout: true,
+                        onCompleted: () => onRefresh(),
+                      ),
+                    )
                   );
                 },
               ),
@@ -360,7 +369,7 @@ class _ScouterHudState extends State<ScouterHud> with SingleTickerProviderStateM
     final hudColor = isDark ? AppColors.surfaceDark.withOpacity(0.8) : Colors.white;
     final borderColor = isDark ? AppColors.capsuleGreen.withOpacity(0.3) : AppColors.primary.withOpacity(0.3);
     final shadowColor = isDark ? AppColors.capsuleGreen.withOpacity(0.1) : Colors.black.withOpacity(0.1);
-    final scanLineColor = isDark ? Colors.black.withOpacity(0.4) : Colors.green.withOpacity(0.05); // Subtle green scanline in light
+    final scanLineColor = isDark ? Colors.black.withOpacity(0.15) : Colors.green.withOpacity(0.05); // Subtle green scanline in light
     final textColor = isDark ? Colors.white : Colors.black;
     final cornerColor = isDark ? Colors.grey : Colors.grey[400]!;
 
