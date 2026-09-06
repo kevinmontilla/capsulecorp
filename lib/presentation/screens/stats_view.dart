@@ -892,13 +892,14 @@ class _BattlePowerTrendCard extends StatelessWidget {
       borderRadius: BorderRadius.circular(12),
       child: Container(
         margin: const EdgeInsets.symmetric(horizontal: 16.0),
-        height: 200, 
+        height: 210, 
         decoration: BoxDecoration(
-          color: isDark ? const Color(0xFF1E1E1E) : Theme.of(context).cardColor,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: AppColors.primary.withOpacity(0.2)),
+          color: const Color(0xFF081B15),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: AppColors.crtTextGreen.withOpacity(0.5), width: 1.5),
           boxShadow: [
-             BoxShadow(color: AppColors.primary.withOpacity(0.05), blurRadius: 10),
+             BoxShadow(color: AppColors.crtTextGreen.withOpacity(0.12), blurRadius: 18),
+             BoxShadow(color: Colors.black.withOpacity(0.4), blurRadius: 12, offset: const Offset(0, 6)),
           ],
         ),
         padding: const EdgeInsets.all(16),
@@ -915,8 +916,8 @@ class _BattlePowerTrendCard extends StatelessWidget {
                     Row(
                       children: [
                         const Text(
-                          'TENDENCIA DE PODER',
-                          style: TextStyle(color: AppColors.accentCyan, fontSize: 10, fontWeight: FontWeight.bold, letterSpacing: 1.5, shadows: [Shadow(color: AppColors.accentCyan, blurRadius: 4)]),
+                          'TELEMETRÍA DE PODER',
+                          style: TextStyle(color: AppColors.crtTextGreen, fontSize: 11, fontWeight: FontWeight.w900, letterSpacing: 2.0, shadows: [Shadow(color: AppColors.crtTextGreen, blurRadius: 6)]),
                         ),
                         if (onToggle != null) ...[
                           const SizedBox(width: 8),
@@ -924,9 +925,9 @@ class _BattlePowerTrendCard extends StatelessWidget {
                             onTap: onToggle,
                             borderRadius: BorderRadius.circular(4),
                             child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-                              decoration: BoxDecoration(color: AppColors.primary.withOpacity(0.1), borderRadius: BorderRadius.circular(4)),
-                              child: Text(isWeekly ? 'SEMANAL' : 'MENSUAL', style: const TextStyle(color: AppColors.primary, fontSize: 8, fontWeight: FontWeight.bold)),
+                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                              decoration: BoxDecoration(color: AppColors.actionOrange.withOpacity(0.2), borderRadius: BorderRadius.circular(6), border: Border.all(color: AppColors.actionOrange.withOpacity(0.5))),
+                              child: Text(isWeekly ? 'SEMANAL' : 'MENSUAL', style: const TextStyle(color: AppColors.actionOrange, fontSize: 9, fontWeight: FontWeight.bold)),
                             ),
                           ),
                         ]
@@ -937,16 +938,16 @@ class _BattlePowerTrendCard extends StatelessWidget {
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
-                        Text('$powerInt', style: TextStyle(color: Theme.of(context).textTheme.bodyLarge?.color, fontSize: 32, fontWeight: FontWeight.bold, height: 1)),
+                        Text('$powerInt', style: const TextStyle(color: AppColors.crtTextGreen, fontSize: 32, fontWeight: FontWeight.w900, height: 1)),
                         const SizedBox(width: 8),
                         if (over9000)
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-                            decoration: BoxDecoration(color: AppColors.primary.withOpacity(0.1), borderRadius: BorderRadius.circular(4)),
+                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                            decoration: BoxDecoration(color: AppColors.actionOrange.withOpacity(0.2), borderRadius: BorderRadius.circular(6), border: Border.all(color: AppColors.actionOrange)),
                             child: const Row(
                               children: [
-                                Icon(Icons.bolt, color: AppColors.primary, size: 12),
-                                Text('MÁS DE 9000', style: TextStyle(color: AppColors.primary, fontSize: 9, fontWeight: FontWeight.bold)),
+                                Icon(Icons.bolt, color: AppColors.actionOrange, size: 12),
+                                Text('OVER 9000!', style: TextStyle(color: AppColors.actionOrange, fontSize: 9, fontWeight: FontWeight.w900)),
                               ],
                             ),
                           )
@@ -959,11 +960,11 @@ class _BattlePowerTrendCard extends StatelessWidget {
                   children: [
                      Row(
                       children: [
-                        Icon(powerTrend.startsWith('-') ? Icons.trending_down : Icons.trending_up, color: powerTrend.startsWith('-') ? Colors.red : AppColors.performanceGreen, size: 14),
-                        Text(powerTrend, style: TextStyle(color: powerTrend.startsWith('-') ? Colors.red : AppColors.performanceGreen, fontSize: 14, fontWeight: FontWeight.bold)),
+                        Icon(powerTrend.startsWith('-') ? Icons.trending_down : Icons.trending_up, color: powerTrend.startsWith('-') ? Colors.redAccent : AppColors.crtTextGreen, size: 14),
+                        Text(powerTrend, style: TextStyle(color: powerTrend.startsWith('-') ? Colors.redAccent : AppColors.crtTextGreen, fontSize: 14, fontWeight: FontWeight.w900)),
                       ],
                     ),
-                    Text(isWeekly ? 'VS SEMANA ANTERIOR' : 'VS MES ANTERIOR', style: TextStyle(color: Colors.grey[600], fontSize: 9, fontWeight: FontWeight.bold)),
+                    Text(isWeekly ? 'VS SEMANA ANTERIOR' : 'VS MES ANTERIOR', style: const TextStyle(color: AppColors.crtSubtext, fontSize: 9, fontWeight: FontWeight.bold)),
                   ],
                 )
               ],
@@ -973,10 +974,15 @@ class _BattlePowerTrendCard extends StatelessWidget {
             
             // Chart
             SizedBox(
-              height: 80,
+              height: 85,
               child: LineChart(
                 LineChartData(
-                  gridData: FlGridData(show: false),
+                  gridData: FlGridData(
+                    show: true,
+                    drawVerticalLine: true,
+                    getDrawingHorizontalLine: (_) => FlLine(color: const Color(0xFF13362B), strokeWidth: 0.8),
+                    getDrawingVerticalLine: (_) => FlLine(color: const Color(0xFF13362B), strokeWidth: 0.8),
+                  ),
                   titlesData: FlTitlesData(
                     show: true,
                     topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
@@ -999,8 +1005,8 @@ class _BattlePowerTrendCard extends StatelessWidget {
                             label = monthNames[date.month - 1];
                           }
                           return Padding(
-                            padding: const EdgeInsets.only(top: 8.0),
-                            child: Text(label, style: const TextStyle(color: Colors.grey, fontSize: 10, fontWeight: FontWeight.bold)),
+                            padding: const EdgeInsets.only(top: 6.0),
+                            child: Text(label, style: const TextStyle(color: AppColors.crtSubtext, fontSize: 9, fontWeight: FontWeight.bold)),
                           );
                         },
                       ),
@@ -1017,16 +1023,16 @@ class _BattlePowerTrendCard extends StatelessWidget {
                         ? const [FlSpot(0, 0)]
                         : powerHistory.asMap().entries.map((e) => FlSpot(e.key.toDouble(), e.value)).toList(),
                       isCurved: true,
-                      color: AppColors.primary,
-                      barWidth: 2,
+                      color: AppColors.crtTextGreen,
+                      barWidth: 2.5,
                       isStrokeCapRound: true,
                       dotData: FlDotData(show: true, getDotPainter: (spot, percent, barData, index) {
-                           return FlDotCirclePainter(radius: 3, color: AppColors.primary, strokeWidth: 1, strokeColor: Colors.white);
+                           return FlDotCirclePainter(radius: 3, color: AppColors.crtTextGreen, strokeWidth: 1, strokeColor: Colors.white);
                       }),
                       belowBarData: BarAreaData(
                         show: true,
                         gradient: LinearGradient(
-                          colors: [AppColors.primary.withOpacity(0.3), AppColors.primary.withOpacity(0)],
+                          colors: [AppColors.crtTextGreen.withOpacity(0.35), Colors.transparent],
                           begin: Alignment.topCenter,
                           end: Alignment.bottomCenter,
                         ),
@@ -1038,6 +1044,7 @@ class _BattlePowerTrendCard extends StatelessWidget {
             ),
           ],
         ),
+
       ),
     );
   }

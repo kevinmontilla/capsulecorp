@@ -256,12 +256,10 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
     return Scaffold(
-      backgroundColor: AppColors.backgroundDark,
+      backgroundColor: const Color(0xFF070B14),
       appBar: AppBar(
-        backgroundColor: AppColors.backgroundDark,
+        backgroundColor: const Color(0xFF070B14),
         elevation: 0,
         leading: IconButton(
           icon: const Icon(Icons.close, color: Colors.white),
@@ -269,18 +267,41 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> {
         ),
         title: Column(
           children: [
-            Text(widget.isFreeWorkout ? "ENTRENAMIENTO LIBRE" : "MISIÓN EN CURSO", style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppColors.primary, letterSpacing: 1.5)),
-            Text(_formatDuration(_elapsedSeconds), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: Colors.white, fontFamily: 'monospace')),
+            Text(
+              widget.isFreeWorkout ? "ENTRENAMIENTO LIBRE" : "CÁMARA DE GRAVEDAD - MISIÓN ACTIVA",
+              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w900, color: AppColors.actionOrange, letterSpacing: 1.8),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              _formatDuration(_elapsedSeconds),
+              style: const TextStyle(
+                fontSize: 22,
+                fontWeight: FontWeight.w900,
+                color: AppColors.crtTextGreen,
+                fontFamily: 'monospace',
+                shadows: [Shadow(color: AppColors.crtTextGreen, blurRadius: 10)],
+              ),
+            ),
           ],
         ),
         centerTitle: true,
         actions: [
-          TextButton(
-            onPressed: _finishWorkout,
-            child: const Text("FINALIZAR", style: TextStyle(color: AppColors.capsuleGreen, fontWeight: FontWeight.bold)),
+          Padding(
+            padding: const EdgeInsets.only(right: 12.0),
+            child: ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.actionOrange,
+                foregroundColor: Colors.black,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              ),
+              onPressed: _finishWorkout,
+              child: const Text("FINALIZAR", style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 1.0)),
+            ),
           )
         ],
       ),
+
       body: Column(
         children: [
           Expanded(
@@ -293,9 +314,16 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> {
                 return Container(
                   margin: const EdgeInsets.only(bottom: 24),
                   decoration: BoxDecoration(
-                    color: Theme.of(context).cardColor,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: Theme.of(context).dividerColor),
+                    color: const Color(0xFF0F261F),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: AppColors.crtTextGreen.withOpacity(0.45), width: 1.5),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withOpacity(0.4),
+                        blurRadius: 14,
+                        offset: const Offset(0, 6),
+                      ),
+                    ],
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -307,7 +335,15 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> {
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             Expanded(
-                              child: Text(actEx.name.toUpperCase(), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: AppColors.primary, letterSpacing: 1.0)),
+                              child: Text(
+                                actEx.name.toUpperCase(),
+                                style: const TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w900,
+                                  color: AppColors.crtTextGreen,
+                                  letterSpacing: 1.2,
+                                ),
+                              ),
                             ),
                             IconButton(
                               icon: const Icon(Icons.more_vert, color: Colors.grey),

@@ -10,14 +10,22 @@ class AppColors {
   static const Color accentCyan = Color(0xFF00F0FF);
   static const Color performanceGreen = Color(0xFF0BDA16);
   
-  // Scouter Scanline Gradient estimate
-  static const LinearGradient scanlineGradient = LinearGradient(
-    colors: [
-      Color.fromRGBO(74, 222, 128, 0), 
-      Color.fromRGBO(74, 222, 128, 0.1), 
-      Color.fromRGBO(74, 222, 128, 0)
-    ],
-    begin: Alignment.topCenter,
-    end: Alignment.bottomCenter,
-  );
+  // CRT Terminal & Cockpit Palettes
+  static const Color crtBg = Color(0xFF0C241E);
+  static const Color crtBgDark = Color(0xFF071813);
+  static const Color crtGrid = Color(0xFF13362B);
+  static const Color crtTextGreen = Color(0xFF52E38B);
+  static const Color crtHeaderGreen = Color(0xFF45B074);
+  static const Color crtSubtext = Color(0xFF7FA899);
+  
+  // Cockpit Action Cards
+  static const Color actionOrange = Color(0xFFF5AC3A);
+  static const Color actionOrangeDark = Color(0xFFDF8E1A);
+  static const Color actionMint = Color(0xFFF1F7EE);
+  static const Color actionMintAccent = Color(0xFF34A853);
+  static const Color actionLavender = Color(0xFFECEBF9);
+  static const Color actionLavenderAccent = Color(0xFF6554B3);
+  static const Color capsuleCorpBlue = Color(0xFF1B2A58);
+  static const Color cockpitBezel = Color(0xFFFFFFFF);
 }
+
