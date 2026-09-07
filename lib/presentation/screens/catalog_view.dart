@@ -1,19 +1,22 @@
 import 'package:flutter/material.dart';
 import 'dart:convert';
 import 'package:flutter/services.dart';
+import 'dart:async';
 import '../../core/config/theme/app_colors.dart';
 import '../../core/services/storage_service.dart';
 import '../../core/services/sync_service.dart';
 import '../widgets/hoi_poi_capsule_card.dart';
-import 'dart:async';
+import '../widgets/spaceship_workbench_background.dart';
 
-/// Bulma's Capsule Corp Briefcase (Maletín de Cápsulas Hoi-Poi).
-/// Diegetically designed with tactile claymorphism and high-density EVA foam:
-/// - Brushed titanium/aluminum outer frame with corner bumpers and chrome latches
-/// - Claymorphic search bar with instant clear
-/// - Horizontal tactile pill filter bar for rapid 1-tap category switching
-/// - High-performance paginated infinite scroll (fixes GIF decoding memory lag)
-/// - Molded protective foam bed with deep debossed capsule slots
+/// Bulma's Capsule Corp Briefcase (Maletín Táctico de Cápsulas Hoi-Poi).
+/// Diegetically integrated into the Capsule Corp Spaceship Laboratory:
+/// - Resting physically on an aerospace titanium & polymer laboratory workbench with panel lines & cyan LED rails.
+/// - Authentic Capsule Corp design language: ultra-smooth rounded continuous curves (no harsh military angles).
+/// - High-tech pearlescent polymer chassis with claymorphic 3D volume and realistic directional lighting.
+/// - Ergonomic arched carry handle with chrome cylindrical pivots.
+/// - Integrated Capsule Corp embossed badge with glowing digital capacity readout.
+/// - Tactile claymorphic search scanner and category selector pills.
+/// - High-density EVA foam tray holding the 3D Phong-shaded Hoi-Poi capsules.
 class CatalogView extends StatefulWidget {
   final bool isSelectionMode;
   final Function(Map<String, dynamic>)? onSelect;
@@ -115,7 +118,7 @@ class _CatalogViewState extends State<CatalogView> {
         _favorites = List<String>.from(jsonDecode(favStr));
       }
 
-      // Robust muscle classification dictionary
+      // Muscle classification dictionary
       for (var ex in decoded) {
         final target = _normalize((ex['target'] ?? '').toString());
         final bodyPart = _normalize((ex['bodyPart'] ?? '').toString());
@@ -146,55 +149,14 @@ class _CatalogViewState extends State<CatalogView> {
       });
       _filter();
     } catch (e) {
-      print("Error loading exercises: $e");
+      debugPrint("Error loading exercises: $e");
       setState(() => _isLoading = false);
     }
   }
 
-  Future<void> _toggleFavorite(String id) async {
+  void _toggleFavorite(String id) {
     final isFav = _favorites.contains(id);
-    final actionText = isFav ? 'quitar de' : 'añadir a';
-
-    final confirm = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFF131F33),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
-          side: const BorderSide(color: AppColors.capsuleCorpBlue, width: 1.5),
-        ),
-        title: const Text(
-          'SINCRONIZACIÓN DE CÁPSULA',
-          style: TextStyle(
-            color: Colors.white,
-            fontWeight: FontWeight.w900,
-            fontSize: 14,
-            letterSpacing: 1.2,
-          ),
-        ),
-        content: Text(
-          '¿Deseas $actionText tus favoritos esta cápsula Hoi-Poi?',
-          style: const TextStyle(color: Color(0xFFCBD5E1), fontSize: 13),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('CANCELAR', style: TextStyle(color: Colors.grey)),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFFFFD700),
-              foregroundColor: Colors.black,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-            ),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('CONFIRMAR', style: TextStyle(fontWeight: FontWeight.w900)),
-          ),
-        ],
-      ),
-    );
-
-    if (confirm != true) return;
+    HapticFeedback.lightImpact();
 
     setState(() {
       if (isFav) {
@@ -267,406 +229,600 @@ class _CatalogViewState extends State<CatalogView> {
         : _displayLimit;
 
     return Scaffold(
-      backgroundColor: const Color(0xFF070B12),
-      body: SafeArea(
-        bottom: false,
-        child: Container(
+      backgroundColor: const Color(0xFF0F172A),
+      body: Stack(
+        children: [
           // ===================================================================
-          // OUTER BRIEFCASE CHASSIS (Maletín de Aluminio Cepillado de Bulma)
+          // 1. SCENIC BACKGROUND: CAPSULE CORP SPACESHIP WORKBENCH
           // ===================================================================
-          margin: EdgeInsets.only(
-            left: 10,
-            right: 10,
-            top: 4,
-            bottom: widget.onSelect != null ? 12 : 104,
+          const Positioned.fill(
+            child: SpaceshipWorkbenchBackground(),
           ),
-          decoration: BoxDecoration(
-            color: const Color(0xFF0A0F18),
-            borderRadius: BorderRadius.circular(28),
-            border: Border.all(
-              color: const Color(0xFF94A3B8),
-              width: 3.5,
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withOpacity(0.6),
-                blurRadius: 28,
-                offset: const Offset(0, 14),
-              ),
-              BoxShadow(
-                color: const Color(0xFF64748B).withOpacity(0.2),
-                blurRadius: 10,
-                spreadRadius: 1,
-              ),
-            ],
-          ),
-          child: Column(
-            children: [
-              // ===============================================================
-              // 1. BRIEFCASE TOP LID WITH CHROME LATCHES & ENGRAVED PLATE
-              // ===============================================================
-              Container(
-                decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      Color(0xFFFFFFFF),
-                      Color(0xFFE2E8F0),
-                      Color(0xFFCBD5E1),
-                      Color(0xFF94A3B8),
-                    ],
-                    stops: [0.0, 0.25, 0.70, 1.0],
-                  ),
-                  borderRadius: const BorderRadius.only(
-                    topLeft: Radius.circular(24),
-                    topRight: Radius.circular(24),
-                  ),
-                  border: const Border(
-                    bottom: BorderSide(color: Color(0xFF334155), width: 2.0),
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withOpacity(0.3),
-                      blurRadius: 8,
-                      offset: const Offset(0, 3),
+
+          // ===================================================================
+          // 2. DIEGETIC FOREGROUND: HOI-POI BRIEFCASE ON THE WORKBENCH
+          // ===================================================================
+          SafeArea(
+            bottom: false,
+            child: Column(
+              children: [
+                const SizedBox(height: 12),
+                // 2.1 Top Ergonomic Carry Handle (Toriyama Curved Aesthetic)
+                const _BriefcaseCarryHandle(),
+
+                // 2.2 Main Capsule Corp Briefcase Tactical Chassis
+                Expanded(
+                  child: Container(
+                    margin: EdgeInsets.only(
+                      left: 14,
+                      right: 14,
+                      top: 0,
+                      bottom: widget.onSelect != null ? 12 : 94,
                     ),
-                  ],
-                ),
-                padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    // Dual Chrome Latches and Center Grip Handle
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        const _BriefcaseChromeLatch(),
-                        Container(
-                          width: 80,
-                          height: 7,
-                          decoration: BoxDecoration(
-                            gradient: const LinearGradient(
-                              colors: [Color(0xFF334155), Color(0xFF1E293B)],
-                            ),
-                            borderRadius: BorderRadius.circular(4),
-                            border: Border.all(color: Colors.white70, width: 0.8),
-                          ),
+                    decoration: BoxDecoration(
+                      // Premium Capsule Corp Pearlescent Polymer Chassis with 3D Volumetric Depth
+                      gradient: const LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          Color(0xFFFFFFFF), // Specular light highlight on top curved rim
+                          Color(0xFFF1F5F9), // Pearl white upper shell
+                          Color(0xFFE2E8F0), // Toriyama high-tech polymer tone
+                          Color(0xFFCBD5E1), // Mid curve shading
+                          Color(0xFF94A3B8), // Lower rim ambient occlusion
+                        ],
+                        stops: [0.0, 0.08, 0.45, 0.85, 1.0],
+                      ),
+                      borderRadius: BorderRadius.circular(36), // Authentic smooth Capsule Corp curves
+                      boxShadow: [
+                        // Deep contact shadow on the spaceship workbench
+                        BoxShadow(
+                          color: Colors.black.withOpacity(0.70),
+                          blurRadius: 28,
+                          offset: const Offset(0, 16),
                         ),
-                        const _BriefcaseChromeLatch(),
+                        // Ambient cyan glow reflection from laboratory guide rail
+                        BoxShadow(
+                          color: const Color(0xFF00E5FF).withOpacity(0.15),
+                          blurRadius: 18,
+                          spreadRadius: -2,
+                        ),
+                        // Top specular edge highlight
+                        BoxShadow(
+                          color: Colors.white.withOpacity(0.9),
+                          blurRadius: 2,
+                          offset: const Offset(0, -1),
+                        ),
                       ],
                     ),
-                    const SizedBox(height: 8),
-
-                    // Identification Plate
-                    Row(
-                      children: [
-                        Container(
-                          width: 36,
-                          height: 36,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: Colors.white,
-                            border: Border.all(color: AppColors.capsuleCorpBlue, width: 2.8),
-                            boxShadow: [
-                              BoxShadow(
-                                color: AppColors.capsuleCorpBlue.withOpacity(0.3),
-                                blurRadius: 6,
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(36),
+                      child: Stack(
+                        children: [
+                          // Molded 3D Chamfer Bevel Ring
+                          Positioned.fill(
+                            child: Container(
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(36),
+                                border: Border.all(
+                                  color: Colors.white.withOpacity(0.92),
+                                  width: 2.2,
+                                ),
                               ),
-                            ],
-                          ),
-                          child: Center(
-                            child: Stack(
-                              alignment: Alignment.center,
-                              children: [
-                                Container(
-                                  width: 18,
-                                  height: 18,
-                                  decoration: BoxDecoration(
-                                    shape: BoxShape.circle,
-                                    border: Border.all(color: AppColors.capsuleCorpBlue, width: 2.8),
-                                  ),
-                                ),
-                                Positioned(
-                                  right: 0,
-                                  child: Container(
-                                    width: 7,
-                                    height: 7,
-                                    color: Colors.white,
-                                  ),
-                                ),
-                              ],
                             ),
                           ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const Text(
-                                "MALETÍN HOI-POI // CAPSULE CORP.",
-                                style: TextStyle(
-                                  color: Color(0xFF0F172A),
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w900,
-                                  fontStyle: FontStyle.italic,
-                                  letterSpacing: 1.1,
+
+                          // Inner Rubber Weather-Gasket & Molded EVA Foam Bed
+                          Padding(
+                            padding: const EdgeInsets.all(7.5),
+                            child: Container(
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF080D17),
+                                borderRadius: BorderRadius.circular(28),
+                                border: Border.all(
+                                  color: const Color(0xFF1E293B),
+                                  width: 1.6,
                                 ),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Colors.black.withOpacity(0.50),
+                                    blurRadius: 6,
+                                    offset: const Offset(0, 3),
+                                  ),
+                                ],
                               ),
-                              Row(
+                              child: Column(
                                 children: [
-                                  const Text(
-                                    "ESTUCHE TÁCTICO // MODEL CC-09",
-                                    style: TextStyle(
-                                      color: Color(0xFF334155),
-                                      fontSize: 9,
-                                      fontWeight: FontWeight.bold,
-                                      letterSpacing: 1.2,
+                                  // ===========================================
+                                  // 1. CAPSULE CORP EMBOSSED NAMEPLATE
+                                  // ===========================================
+                                  _BriefcaseHeader(
+                                    totalCapsules: _filteredExercises.length,
+                                  ),
+
+                                  // ===========================================
+                                  // 2. TACTICAL INDEXING CONSOLE (Search & Filters)
+                                  // ===========================================
+                                  Container(
+                                    color: const Color(0xFF0A0F18),
+                                    padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        // 2.1 Claymorphic Search Scanner Input
+                                        Container(
+                                          height: 44,
+                                          decoration: BoxDecoration(
+                                            gradient: const LinearGradient(
+                                              begin: Alignment.topCenter,
+                                              end: Alignment.bottomCenter,
+                                              colors: [
+                                                Color(0xFFFFFFFF),
+                                                Color(0xFFF8FAFC),
+                                                Color(0xFFE2E8F0),
+                                              ],
+                                            ),
+                                            borderRadius: BorderRadius.circular(22),
+                                            boxShadow: [
+                                              BoxShadow(
+                                                color: Colors.black.withOpacity(0.35),
+                                                blurRadius: 6,
+                                                offset: const Offset(0, 3),
+                                              ),
+                                              BoxShadow(
+                                                color: Colors.white.withOpacity(0.8),
+                                                blurRadius: 2,
+                                                offset: const Offset(0, -1),
+                                              ),
+                                            ],
+                                            border: Border.all(
+                                              color: const Color(0xFFCBD5E1),
+                                              width: 1.0,
+                                            ),
+                                          ),
+                                          child: TextField(
+                                            style: const TextStyle(
+                                              color: Color(0xFF0F172A),
+                                              fontWeight: FontWeight.w700,
+                                              fontSize: 13,
+                                            ),
+                                            decoration: InputDecoration(
+                                              hintText: 'Escanear cápsula, músculo o equipo...',
+                                              hintStyle: const TextStyle(
+                                                color: Color(0xFF64748B),
+                                                fontSize: 12,
+                                                fontWeight: FontWeight.w600,
+                                              ),
+                                              prefixIcon: const Icon(
+                                                Icons.search,
+                                                color: Color(0xFF0284C7),
+                                                size: 20,
+                                              ),
+                                              suffixIcon: _searchQuery.isNotEmpty
+                                                  ? IconButton(
+                                                      icon: const Icon(Icons.cancel, color: Color(0xFF64748B), size: 18),
+                                                      onPressed: () {
+                                                        setState(() => _searchQuery = '');
+                                                        _filter();
+                                                      },
+                                                    )
+                                                  : null,
+                                              border: InputBorder.none,
+                                              contentPadding: const EdgeInsets.symmetric(vertical: 12),
+                                            ),
+                                            onChanged: (val) {
+                                              _searchQuery = val;
+                                              _filter();
+                                            },
+                                          ),
+                                        ),
+                                        const SizedBox(height: 8),
+
+                                        // 2.2 Horizontal Tactile Category Filter Selector
+                                        SizedBox(
+                                          height: 32,
+                                          child: ListView.builder(
+                                            scrollDirection: Axis.horizontal,
+                                            physics: const BouncingScrollPhysics(),
+                                            itemCount: _categories.length,
+                                            itemBuilder: (context, idx) {
+                                              final cat = _categories[idx];
+                                              final isSelected = _selectedCategory == cat;
+
+                                              return Padding(
+                                                padding: const EdgeInsets.only(right: 6.0),
+                                                child: GestureDetector(
+                                                  onTap: () {
+                                                    setState(() => _selectedCategory = cat);
+                                                    _filter();
+                                                  },
+                                                  child: AnimatedContainer(
+                                                    duration: const Duration(milliseconds: 140),
+                                                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                                                    decoration: BoxDecoration(
+                                                      gradient: isSelected
+                                                          ? const LinearGradient(
+                                                              begin: Alignment.topCenter,
+                                                              end: Alignment.bottomCenter,
+                                                              colors: [
+                                                                Color(0xFF38BDF8),
+                                                                Color(0xFF0284C7),
+                                                              ],
+                                                            )
+                                                          : const LinearGradient(
+                                                              begin: Alignment.topCenter,
+                                                              end: Alignment.bottomCenter,
+                                                              colors: [
+                                                                Color(0xFF1E293B),
+                                                                Color(0xFF0F172A),
+                                                              ],
+                                                            ),
+                                                      borderRadius: BorderRadius.circular(16),
+                                                      border: Border.all(
+                                                        color: isSelected
+                                                            ? Colors.white.withOpacity(0.9)
+                                                            : const Color(0xFF334155),
+                                                        width: isSelected ? 1.4 : 0.9,
+                                                      ),
+                                                      boxShadow: [
+                                                        BoxShadow(
+                                                          color: isSelected
+                                                              ? const Color(0xFF0284C7).withOpacity(0.5)
+                                                              : Colors.black.withOpacity(0.25),
+                                                          blurRadius: isSelected ? 6 : 2,
+                                                          offset: const Offset(0, 2),
+                                                        ),
+                                                      ],
+                                                    ),
+                                                    child: Center(
+                                                      child: Text(
+                                                        cat == 'FAVORITOS' ? '★ FAVORITOS' : cat,
+                                                        style: TextStyle(
+                                                          color: isSelected ? Colors.white : const Color(0xFF94A3B8),
+                                                          fontSize: 10,
+                                                          fontWeight: isSelected ? FontWeight.w900 : FontWeight.w700,
+                                                          letterSpacing: 0.8,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ),
+                                              );
+                                            },
+                                          ),
+                                        ),
+                                      ],
                                     ),
                                   ),
-                                  const Spacer(),
-                                  // Digital Capacity Tag
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2.5),
-                                    decoration: BoxDecoration(
-                                      color: const Color(0xFF0284C7),
-                                      borderRadius: BorderRadius.circular(4),
-                                    ),
-                                    child: Text(
-                                      "${_filteredExercises.length} CÁPSULAS",
-                                      style: const TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 9.5,
-                                        fontWeight: FontWeight.w900,
-                                        letterSpacing: 0.8,
+
+                                  // ===========================================
+                                  // 3. MOLDED HIGH-DENSITY PROTECTIVE FOAM BED
+                                  // ===========================================
+                                  Expanded(
+                                    child: Container(
+                                      decoration: BoxDecoration(
+                                        // Matte dark charcoal EVA foam tray bed
+                                        color: const Color(0xFF0C1320),
+                                        borderRadius: const BorderRadius.only(
+                                          bottomLeft: Radius.circular(22),
+                                          bottomRight: Radius.circular(22),
+                                        ),
+                                        boxShadow: [
+                                          BoxShadow(
+                                            color: Colors.black.withOpacity(0.40),
+                                            blurRadius: 6,
+                                            offset: const Offset(0, 3),
+                                          ),
+                                        ],
                                       ),
+                                      child: _isLoading
+                                          ? const Center(child: CircularProgressIndicator(color: Color(0xFF00E5FF)))
+                                          : _filteredExercises.isEmpty
+                                              ? Center(
+                                                  child: Column(
+                                                    mainAxisSize: MainAxisSize.min,
+                                                    children: [
+                                                      Icon(
+                                                        Icons.inventory_2_outlined,
+                                                        size: 52,
+                                                        color: Colors.white.withOpacity(0.25),
+                                                      ),
+                                                      const SizedBox(height: 12),
+                                                      const Text(
+                                                        "COMPARTIMENTO VACÍO",
+                                                        style: TextStyle(
+                                                          color: Colors.white70,
+                                                          fontWeight: FontWeight.w900,
+                                                          letterSpacing: 1.4,
+                                                          fontSize: 14,
+                                                        ),
+                                                      ),
+                                                      const SizedBox(height: 4),
+                                                      const Text(
+                                                        "No se encontraron cápsulas con estos criterios.",
+                                                        style: TextStyle(color: Color(0xFF64748B), fontSize: 12),
+                                                      ),
+                                                    ],
+                                                  ),
+                                                )
+                                              : RawScrollbar(
+                                                  controller: _scrollController,
+                                                  thumbColor: const Color(0xFF00E5FF).withOpacity(0.4),
+                                                  radius: const Radius.circular(4),
+                                                  thickness: 3.5,
+                                                  padding: const EdgeInsets.only(right: 2, top: 8, bottom: 8),
+                                                  interactive: true,
+                                                  child: ListView.builder(
+                                                    controller: _scrollController,
+                                                    padding: const EdgeInsets.only(
+                                                      left: 8,
+                                                      right: 8,
+                                                      top: 8,
+                                                      bottom: 110,
+                                                    ),
+                                                    itemCount: displayedCount,
+                                                    cacheExtent: 250,
+                                                    addAutomaticKeepAlives: false,
+                                                    addRepaintBoundaries: true,
+                                                    physics: const BouncingScrollPhysics(),
+                                                    itemBuilder: (context, index) {
+                                                      final ex = _filteredExercises[index];
+                                                      final id = ex['id'].toString();
+                                                      return HoiPoiCapsuleCard(
+                                                        exerciseData: ex,
+                                                        isFavorite: _favorites.contains(id),
+                                                        onFavoriteToggle: () => _toggleFavorite(id),
+                                                        onSelect: widget.onSelect != null ? () => widget.onSelect!(ex) : null,
+                                                        slotIndex: index + 1,
+                                                      );
+                                                    },
+                                                  ),
+                                                ),
                                     ),
                                   ),
                                 ],
                               ),
-                            ],
+                            ),
                           ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
 
-              // ===============================================================
-              // 2. CLAYMORPHIC SEARCH BAR & CATEGORY PILLS (Adaptada y Fluida)
-              // ===============================================================
-              Container(
-                color: const Color(0xFF090E16),
-                padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    // 2.1 Claymorphic Search Input with Clear Button
-                    Container(
-                      height: 44,
-                      decoration: BoxDecoration(
-                        gradient: const LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [Color(0xFFFFFFFF), Color(0xFFF1F5F9), Color(0xFFE2E8F0)],
-                        ),
-                        borderRadius: BorderRadius.circular(22),
-                        border: Border.all(color: Colors.white, width: 2.0),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withOpacity(0.25),
-                            blurRadius: 6,
-                            offset: const Offset(0, 3),
+                          // ===================================================
+                          // DUAL ROUNDED CLAYMORPHIC LATERAL LATCHES
+                          // ===================================================
+                          const Positioned(
+                            top: 90,
+                            left: 0,
+                            child: _SideToggleLatch(isLeft: true),
+                          ),
+                          const Positioned(
+                            top: 90,
+                            right: 0,
+                            child: _SideToggleLatch(isLeft: false),
                           ),
                         ],
                       ),
-                      child: TextField(
-                        style: const TextStyle(
-                          color: Color(0xFF0F172A),
-                          fontWeight: FontWeight.w700,
-                          fontSize: 13,
-                        ),
-                        decoration: InputDecoration(
-                          hintText: 'Buscar cápsula, músculo o equipo...',
-                          hintStyle: const TextStyle(
-                            color: Color(0xFF64748B),
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                          ),
-                          prefixIcon: const Icon(
-                            Icons.search,
-                            color: AppColors.capsuleCorpBlue,
-                            size: 20,
-                          ),
-                          suffixIcon: _searchQuery.isNotEmpty
-                              ? IconButton(
-                                  icon: const Icon(Icons.cancel, color: Color(0xFF64748B), size: 18),
-                                  onPressed: () {
-                                    setState(() => _searchQuery = '');
-                                    _filter();
-                                  },
-                                )
-                              : null,
-                          border: InputBorder.none,
-                          contentPadding: const EdgeInsets.symmetric(vertical: 12),
-                        ),
-                        onChanged: (val) {
-                          _searchQuery = val;
-                          _filter();
-                        },
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-
-                    // 2.2 Horizontal Tactile Category Filter Pills (1-Tap Switch)
-                    SizedBox(
-                      height: 32,
-                      child: ListView.builder(
-                        scrollDirection: Axis.horizontal,
-                        physics: const BouncingScrollPhysics(),
-                        itemCount: _categories.length,
-                        itemBuilder: (context, idx) {
-                          final cat = _categories[idx];
-                          final isSelected = _selectedCategory == cat;
-
-                          return Padding(
-                            padding: const EdgeInsets.only(right: 6.0),
-                            child: GestureDetector(
-                              onTap: () {
-                                setState(() => _selectedCategory = cat);
-                                _filter();
-                              },
-                              child: AnimatedContainer(
-                                duration: const Duration(milliseconds: 140),
-                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                                decoration: BoxDecoration(
-                                  gradient: isSelected
-                                      ? const LinearGradient(
-                                          begin: Alignment.topCenter,
-                                          end: Alignment.bottomCenter,
-                                          colors: [Color(0xFF38BDF8), Color(0xFF0284C7)],
-                                        )
-                                      : const LinearGradient(
-                                          begin: Alignment.topCenter,
-                                          end: Alignment.bottomCenter,
-                                          colors: [Color(0xFF1E293B), Color(0xFF0F172A)],
-                                        ),
-                                  borderRadius: BorderRadius.circular(16),
-                                  border: Border.all(
-                                    color: isSelected ? Colors.white : const Color(0xFF334155),
-                                    width: isSelected ? 1.5 : 1.0,
-                                  ),
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: isSelected
-                                          ? const Color(0xFF0284C7).withOpacity(0.4)
-                                          : Colors.black.withOpacity(0.2),
-                                      blurRadius: isSelected ? 6 : 2,
-                                      offset: const Offset(0, 2),
-                                    ),
-                                  ],
-                                ),
-                                child: Center(
-                                  child: Text(
-                                    cat == 'FAVORITOS' ? '★ FAVORITOS' : cat,
-                                    style: TextStyle(
-                                      color: isSelected ? Colors.white : const Color(0xFF94A3B8),
-                                      fontSize: 10,
-                                      fontWeight: isSelected ? FontWeight.w900 : FontWeight.w700,
-                                      letterSpacing: 0.8,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-
-              // ===============================================================
-              // 3. MOLDED HIGH-DENSITY PROTECTIVE FOAM BED (Cápsulas)
-              // ===============================================================
-              Expanded(
-                child: Container(
-                  decoration: const BoxDecoration(
-                    color: Color(0xFF080D14),
-                    borderRadius: BorderRadius.only(
-                      bottomLeft: Radius.circular(24),
-                      bottomRight: Radius.circular(24),
                     ),
                   ),
-                  child: _isLoading
-                      ? const Center(child: CircularProgressIndicator(color: Color(0xFF00E5FF)))
-                      : _filteredExercises.isEmpty
-                          ? Center(
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    Icons.inventory_2_outlined,
-                                    size: 52,
-                                    color: Colors.white.withOpacity(0.25),
-                                  ),
-                                  const SizedBox(height: 12),
-                                  const Text(
-                                    "COMPARTIMENTO VACÍO",
-                                    style: TextStyle(
-                                      color: Colors.white70,
-                                      fontWeight: FontWeight.w900,
-                                      letterSpacing: 1.4,
-                                      fontSize: 14,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  const Text(
-                                    "No se encontraron cápsulas con estos criterios.",
-                                    style: TextStyle(color: Color(0xFF64748B), fontSize: 12),
-                                  ),
-                                ],
-                              ),
-                            )
-                          : RawScrollbar(
-                              controller: _scrollController,
-                              thumbColor: const Color(0xFF00E5FF).withOpacity(0.35),
-                              radius: const Radius.circular(4),
-                              thickness: 3.5,
-                              padding: const EdgeInsets.only(right: 2, top: 8, bottom: 8),
-                              interactive: true,
-                              child: ListView.builder(
-                                controller: _scrollController,
-                                padding: const EdgeInsets.only(
-                                  left: 8,
-                                  right: 8,
-                                  top: 6,
-                                  bottom: 16,
-                                ),
-                                itemCount: displayedCount,
-                                // Performance optimizations:
-                                cacheExtent: 250,
-                                addAutomaticKeepAlives: false,
-                                addRepaintBoundaries: true,
-                                physics: const BouncingScrollPhysics(),
-                                itemBuilder: (context, index) {
-                                  final ex = _filteredExercises[index];
-                                  final id = ex['id'].toString();
-                                  return HoiPoiCapsuleCard(
-                                    exerciseData: ex,
-                                    isFavorite: _favorites.contains(id),
-                                    onFavoriteToggle: () => _toggleFavorite(id),
-                                    onSelect: widget.onSelect != null ? () => widget.onSelect!(ex) : null,
-                                    slotIndex: index + 1,
-                                  );
-                                },
-                              ),
-                            ),
                 ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Claymorphic 3D Briefcase Carry Handle (Asa Ergonómica Orgánica Capsule Corp)
+class _BriefcaseCarryHandle extends StatelessWidget {
+  const _BriefcaseCarryHandle();
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 174,
+      height: 32,
+      child: Stack(
+        alignment: Alignment.bottomCenter,
+        children: [
+          // 1. Arched Ergonomic Handle Shell (Smooth continuous Toriyama curve)
+          Container(
+            width: 162,
+            height: 30,
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  Color(0xFFFFFFFF), // Specular rim
+                  Color(0xFFF1F5F9), // Pearl white
+                  Color(0xFFCBD5E1), // Satin alloy
+                  Color(0xFF64748B), // Underside shadow
+                ],
+                stops: [0.0, 0.25, 0.70, 1.0],
+              ),
+              borderRadius: const BorderRadius.only(
+                topLeft: Radius.circular(20),
+                topRight: Radius.circular(20),
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withOpacity(0.50),
+                  blurRadius: 8,
+                  offset: const Offset(0, 4),
+                ),
+                BoxShadow(
+                  color: Colors.white.withOpacity(0.8),
+                  blurRadius: 2,
+                  offset: const Offset(0, -1),
+                ),
+              ],
+            ),
+            padding: const EdgeInsets.fromLTRB(18, 6, 18, 0),
+            child: Container(
+              // Inner opening: transparent so the spaceship background shows through
+              decoration: BoxDecoration(
+                color: Colors.transparent,
+                borderRadius: const BorderRadius.only(
+                  topLeft: Radius.circular(14),
+                  topRight: Radius.circular(14),
+                ),
+                border: Border.all(
+                  color: const Color(0xFF94A3B8).withOpacity(0.5),
+                  width: 1.2,
+                ),
+              ),
+            ),
+          ),
+
+          // 2. Central Ribbed Ergonomic Grip (Soft Touch Silicone/Polymer)
+          Positioned(
+            top: 0,
+            child: Container(
+              width: 78,
+              height: 11,
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    Color(0xFF475569),
+                    Color(0xFF1E293B),
+                    Color(0xFF0F172A),
+                  ],
+                ),
+                borderRadius: BorderRadius.circular(6),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.40),
+                    blurRadius: 4,
+                    offset: const Offset(0, 2),
+                  ),
+                  BoxShadow(
+                    color: Colors.white.withOpacity(0.3),
+                    blurRadius: 1,
+                    offset: const Offset(0, -1),
+                  ),
+                ],
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: List.generate(
+                  7,
+                  (i) => Container(
+                    width: 2.0,
+                    height: 7.0,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF64748B),
+                      borderRadius: BorderRadius.circular(1),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+
+          // 3. Left & Right Cylindrical Hinge Mounts (Polished Chrome / Alloy)
+          const Positioned(
+            left: 8,
+            bottom: 0,
+            child: _HandleHingeAnchor(),
+          ),
+          const Positioned(
+            right: 8,
+            bottom: 0,
+            child: _HandleHingeAnchor(),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _HandleHingeAnchor extends StatelessWidget {
+  const _HandleHingeAnchor();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 18,
+      height: 12,
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xFFFFFFFF), Color(0xFFCBD5E1), Color(0xFF475569)],
+        ),
+        borderRadius: BorderRadius.circular(4),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.40),
+            blurRadius: 3,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Center(
+        child: Container(
+          width: 6,
+          height: 6,
+          decoration: BoxDecoration(
+            color: const Color(0xFF1E293B),
+            shape: BoxShape.circle,
+            border: Border.all(color: const Color(0xFF94A3B8), width: 1.0),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Tactile Rounded Claymorphic Side Clasp
+class _SideToggleLatch extends StatelessWidget {
+  final bool isLeft;
+
+  const _SideToggleLatch({required this.isLeft});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 11,
+      height: 44,
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            Color(0xFFFFFFFF),
+            Color(0xFFE2E8F0),
+            Color(0xFF94A3B8),
+            Color(0xFF475569),
+          ],
+        ),
+        borderRadius: BorderRadius.only(
+          topRight: isLeft ? const Radius.circular(8) : Radius.zero,
+          bottomRight: isLeft ? const Radius.circular(8) : Radius.zero,
+          topLeft: !isLeft ? const Radius.circular(8) : Radius.zero,
+          bottomLeft: !isLeft ? const Radius.circular(8) : Radius.zero,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.45),
+            blurRadius: 6,
+            offset: Offset(isLeft ? 2 : -2, 3),
+          ),
+        ],
+      ),
+      child: Center(
+        child: Container(
+          width: 4.5,
+          height: 18,
+          decoration: BoxDecoration(
+            color: AppColors.capsuleCorpBlue,
+            borderRadius: BorderRadius.circular(2.5),
+            boxShadow: [
+              BoxShadow(
+                color: AppColors.capsuleCorpBlue.withOpacity(0.6),
+                blurRadius: 4,
               ),
             ],
           ),
@@ -676,44 +832,152 @@ class _CatalogViewState extends State<CatalogView> {
   }
 }
 
-/// Heavy duty spring latch for Bulma's Briefcase
-class _BriefcaseChromeLatch extends StatelessWidget {
-  const _BriefcaseChromeLatch();
+/// Engraved Specification Nameplate with Capsule Corp Insignia
+class _BriefcaseHeader extends StatelessWidget {
+  final int totalCapsules;
+
+  const _BriefcaseHeader({required this.totalCapsules});
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 38,
-      height: 14,
       decoration: BoxDecoration(
         gradient: const LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: [
             Color(0xFFFFFFFF),
+            Color(0xFFF1F5F9),
+            Color(0xFFE2E8F0),
             Color(0xFFCBD5E1),
-            Color(0xFF64748B),
           ],
+          stops: [0.0, 0.25, 0.70, 1.0],
         ),
-        borderRadius: BorderRadius.circular(4),
-        border: Border.all(color: Colors.white, width: 1.0),
+        borderRadius: const BorderRadius.only(
+          topLeft: Radius.circular(24),
+          topRight: Radius.circular(24),
+        ),
+        border: const Border(
+          bottom: BorderSide(color: Color(0xFF334155), width: 1.8),
+        ),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withOpacity(0.35),
-            blurRadius: 4,
-            offset: const Offset(0, 2),
+            blurRadius: 8,
+            offset: const Offset(0, 3),
           ),
         ],
       ),
-      child: Center(
-        child: Container(
-          width: 16,
-          height: 3.5,
-          decoration: BoxDecoration(
-            color: const Color(0xFF1E293B),
-            borderRadius: BorderRadius.circular(1.5),
+      padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+      child: Row(
+        children: [
+          // 3D Capsule Corp Metallic Insignia
+          Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: Colors.white,
+              border: Border.all(color: AppColors.capsuleCorpBlue, width: 2.8),
+              boxShadow: [
+                BoxShadow(
+                  color: AppColors.capsuleCorpBlue.withOpacity(0.4),
+                  blurRadius: 8,
+                ),
+                BoxShadow(
+                  color: Colors.black.withOpacity(0.2),
+                  blurRadius: 4,
+                  offset: const Offset(0, 2),
+                ),
+              ],
+            ),
+            child: Center(
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  Container(
+                    width: 20,
+                    height: 20,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(color: AppColors.capsuleCorpBlue, width: 3.0),
+                    ),
+                  ),
+                  Positioned(
+                    right: 0,
+                    child: Container(
+                      width: 8,
+                      height: 8,
+                      color: Colors.white,
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
-        ),
+          const SizedBox(width: 10),
+
+          // Technical Specification Markings
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text(
+                  "MALETÍN HOI-POI // CAPSULE CORP.",
+                  style: TextStyle(
+                    color: Color(0xFF0F172A),
+                    fontSize: 14,
+                    fontWeight: FontWeight.w900,
+                    fontStyle: FontStyle.italic,
+                    letterSpacing: 1.1,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Row(
+                  children: [
+                    const Text(
+                      "ESTUCHE TÁCTICO // MODEL CC-09",
+                      style: TextStyle(
+                        color: Color(0xFF334155),
+                        fontSize: 9,
+                        fontWeight: FontWeight.bold,
+                        letterSpacing: 1.2,
+                      ),
+                    ),
+                    const Spacer(),
+                    // Digital Capacity Readout
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.0),
+                      decoration: BoxDecoration(
+                        gradient: const LinearGradient(
+                          colors: [Color(0xFF00E5FF), Color(0xFF0284C7)],
+                        ),
+                        borderRadius: BorderRadius.circular(5),
+                        boxShadow: [
+                          BoxShadow(
+                            color: const Color(0xFF00E5FF).withOpacity(0.4),
+                            blurRadius: 4,
+                            offset: const Offset(0, 1),
+                          ),
+                        ],
+                      ),
+                      child: Text(
+                        "$totalCapsules CÁPSULAS",
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: 0.8,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
