@@ -1,7 +1,4 @@
 import 'package:flutter/material.dart';
-import '../../core/services/storage_service.dart';
-import '../../core/services/sync_service.dart';
-import 'dart:convert';
 
 class RoutineModel {
   final String id;

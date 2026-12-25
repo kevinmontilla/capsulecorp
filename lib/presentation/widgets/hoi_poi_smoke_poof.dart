@@ -1,194 +1,123 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
-/// Authentic Dragon Ball "POOF!" Smoke Explosion Effect for Hoi-Poi Capsules.
-/// Renders dynamic cartoon/anime puffy smoke clouds that burst outward rapidly (~450ms)
-/// and dissipate cleanly, mimicking the iconic smoke burst when a capsule is deployed.
-class HoiPoiSmokePoofOverlay extends StatefulWidget {
-  final Offset origin;
-  final VoidCallback onFinished;
-
-  const HoiPoiSmokePoofOverlay({
-    super.key,
-    required this.origin,
-    required this.onFinished,
-  });
-
-  @override
-  State<HoiPoiSmokePoofOverlay> createState() => _HoiPoiSmokePoofOverlayState();
-}
-
-class _HoiPoiSmokePoofOverlayState extends State<HoiPoiSmokePoofOverlay>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _controller;
-  late List<_SmokePuff> _puffs;
-
-  @override
-  void initState() {
-    super.initState();
-    final random = math.Random();
-    // Generate 12-16 organic radial smoke puffs
-    _puffs = List.generate(14, (i) {
-      final angle = (i / 14) * 2 * math.pi + (random.nextDouble() - 0.5) * 0.4;
-      final distance = 40.0 + random.nextDouble() * 55.0;
-      final baseRadius = 22.0 + random.nextDouble() * 18.0;
-      final delay = random.nextDouble() * 0.15;
-      return _SmokePuff(
-        targetOffset: Offset(math.cos(angle) * distance, math.sin(angle) * distance),
-        baseRadius: baseRadius,
-        delay: delay,
-        shade: random.nextDouble() > 0.6 ? 0 : (random.nextDouble() > 0.5 ? 1 : 2),
+/// Abre una ventana como si saliera de una cápsula: destello, humo de su color
+/// y la ventana creciendo desde [origin]. Al cerrarla vuelve a encogerse allí.
+Future<T?> showFromCapsule<T>({
+  required BuildContext context,
+  required Offset origin,
+  required Color color,
+  required WidgetBuilder builder,
+}) {
+  final still = MediaQuery.of(context).disableAnimations;
+  final navigator = Navigator.of(context, rootNavigator: true);
+  final box = navigator.context.findRenderObject() as RenderBox;
+  final local = box.globalToLocal(origin);
+  final anchor = Alignment(
+      local.dx / box.size.width * 2 - 1, local.dy / box.size.height * 2 - 1);
+  return navigator.push(RawDialogRoute<T>(
+    barrierColor: Colors.black.withValues(alpha: 0.75),
+    barrierDismissible: true,
+    barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
+    transitionDuration: still ? Duration.zero : const Duration(milliseconds: 560),
+    pageBuilder: (c, _, __) => SafeArea(child: Builder(builder: builder)),
+    transitionBuilder: (_, animation, __, child) {
+      if (still) return child;
+      final closing = animation.status == AnimationStatus.reverse;
+      final grow = CurvedAnimation(
+        parent: animation,
+        curve: const Interval(0.22, 1, curve: Curves.easeOutBack),
+        reverseCurve: Curves.easeInCubic,
       );
-    });
-
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 450),
-    );
-
-    _controller.forward().then((_) {
-      if (mounted) {
-        widget.onFinished();
-      }
-    });
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: _controller,
-      builder: (context, child) {
-        return CustomPaint(
-          size: Size.infinite,
-          painter: _SmokePoofPainter(
-            progress: _controller.value,
-            origin: widget.origin,
-            puffs: _puffs,
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          FadeTransition(
+            opacity: CurvedAnimation(
+                parent: animation, curve: const Interval(0.2, 0.42), reverseCurve: Curves.easeIn),
+            child: ScaleTransition(
+              scale: Tween(begin: 0.05, end: 1.0).animate(grow),
+              alignment: anchor,
+              child: child,
+            ),
           ),
-        );
-      },
-    );
-  }
+          if (!closing)
+            IgnorePointer(
+              child: CustomPaint(
+                painter: _BurstPainter(animation: animation, origin: local, color: color),
+              ),
+            ),
+        ],
+      );
+    },
+  ));
 }
 
-class _SmokePuff {
-  final Offset targetOffset;
-  final double baseRadius;
-  final double delay;
-  final int shade; // 0 = bright white, 1 = light grey, 2 = soft cyan/tint
-
-  _SmokePuff({
-    required this.targetOffset,
-    required this.baseRadius,
-    required this.delay,
-    required this.shade,
-  });
-}
-
-class _SmokePoofPainter extends CustomPainter {
-  final double progress; // 0.0 to 1.0
+class _BurstPainter extends CustomPainter {
+  final Animation<double> animation;
   final Offset origin;
-  final List<_SmokePuff> puffs;
+  final Color color;
+  _BurstPainter({required this.animation, required this.origin, required this.color})
+      : super(repaint: animation);
 
-  _SmokePoofPainter({
-    required this.progress,
-    required this.origin,
-    required this.puffs,
-  });
+  static const _count = 18;
+
+  // Reparto fijo pero irregular, para que el humo no parezca una rueda.
+  static double _noise(int i, int salt) {
+    final v = math.sin(i * 127.1 + salt * 311.7) * 43758.5453;
+    return v - v.floorToDouble();
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (progress >= 1.0) return;
+    final t = animation.value;
+    if (t <= 0 || t >= 1) return;
 
-    // 1. Initial Flash Ring (first 30% of animation)
-    if (progress < 0.35) {
-      final flashT = progress / 0.35;
-      final flashRadius = 30.0 + flashT * 90.0;
-      final flashAlpha = (1.0 - flashT).clamp(0.0, 1.0);
-
-      final flashPaint = Paint()
-        ..color = const Color(0xFF00E5FF).withOpacity(flashAlpha * 0.6)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 6.0 * (1.0 - flashT);
-      canvas.drawCircle(origin, flashRadius, flashPaint);
-
-      final coreFlash = Paint()
-        ..color = Colors.white.withOpacity(flashAlpha * 0.8)
-        ..style = PaintingStyle.fill;
-      canvas.drawCircle(origin, flashRadius * 0.4, coreFlash);
+    // Chispas y onda: un instante.
+    if (t < 0.45) {
+      final k = Curves.easeOutCubic.transform(t / 0.45);
+      canvas.drawCircle(
+          origin,
+          30 + 150 * k,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 7 * (1 - k)
+            ..color = Color.lerp(Colors.white, color, k)!.withValues(alpha: 1 - k));
+      final spark = Paint()
+        ..color = Colors.white.withValues(alpha: 1 - k)
+        ..strokeWidth = 3 * (1 - k) + 0.5
+        ..strokeCap = StrokeCap.round;
+      for (int i = 0; i < 12; i++) {
+        final a = i / 12 * 2 * math.pi + _noise(i, 3) * 0.5;
+        final d = Offset(math.cos(a), math.sin(a));
+        final reach = 90 + 90 * _noise(i, 4);
+        canvas.drawLine(origin + d * reach * k * 0.6, origin + d * reach * k, spark);
+      }
     }
 
-    // 2. Cartoon / Anime Smoke Puffs
-    for (final puff in puffs) {
-      final puffProgress = ((progress - puff.delay) / (1.0 - puff.delay)).clamp(0.0, 1.0);
-      if (puffProgress <= 0.0) continue;
-
-      // Expand quickly, then slow down
-      final expandCurve = Curves.easeOutCubic.transform(puffProgress);
-      final currentPos = origin + puff.targetOffset * expandCurve;
-      final currentRadius = puff.baseRadius * (0.4 + expandCurve * 0.8);
-
-      // Fade out towards the end (last 50%)
-      final fadeAlpha = puffProgress < 0.5
-          ? 1.0
-          : (1.0 - ((puffProgress - 0.5) / 0.5)).clamp(0.0, 1.0);
-
-      if (fadeAlpha <= 0.0) continue;
-
-      // Outer Darker / Anime Outline Ring
-      final outlinePaint = Paint()
-        ..color = const Color(0xFF64748B).withOpacity(fadeAlpha * 0.5)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.0;
-
-      // Inner Puff Color
-      Color bodyColor;
-      switch (puff.shade) {
-        case 0:
-          bodyColor = Colors.white;
-          break;
-        case 1:
-          bodyColor = const Color(0xFFF1F5F9);
-          break;
-        case 2:
-        default:
-          bodyColor = const Color(0xFFE2E8F0);
-          break;
+    // Tres capas: la del fondo con el color de la cápsula, la de delante blanca.
+    final tints = [
+      Color.lerp(color, Colors.white, 0.35)!,
+      Color.lerp(color, Colors.white, 0.72)!,
+      Colors.white,
+    ];
+    for (int layer = 0; layer < 3; layer++) {
+      for (int i = 0; i < _count; i++) {
+        final n = _noise(i, layer);
+        final p = ((t - n * 0.12) / (0.88 - layer * 0.08)).clamp(0.0, 1.0);
+        if (p <= 0 || p >= 1) continue;
+        final out = Curves.easeOutCubic.transform(p);
+        final angle = (i + n) / _count * 2 * math.pi + layer;
+        final distance = (150 - layer * 38) * (0.55 + 0.6 * n);
+        final center = origin +
+            Offset(math.cos(angle) * distance, math.sin(angle) * distance * 0.75 - 24 * out) * out;
+        final radius = (20 + 26 * _noise(i, layer + 7)) * (0.5 + out * 0.7) * (1 - p * p * 0.75);
+        canvas.drawCircle(
+            center, radius, Paint()..color = tints[layer].withValues(alpha: (1 - p * p) * 0.92));
       }
-
-      final fillPaint = Paint()
-        ..color = bodyColor.withOpacity(fadeAlpha * 0.92)
-        ..style = PaintingStyle.fill;
-
-      // Soft shadow behind puff
-      final shadowPaint = Paint()
-        ..color = Colors.black.withOpacity(fadeAlpha * 0.18)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6.0);
-
-      canvas.drawCircle(currentPos + const Offset(0, 3), currentRadius, shadowPaint);
-      canvas.drawCircle(currentPos, currentRadius, fillPaint);
-      canvas.drawCircle(currentPos, currentRadius, outlinePaint);
-
-      // Inner specular glossy highlight on top of the puff bubble
-      final highlightPaint = Paint()
-        ..color = Colors.white.withOpacity(fadeAlpha * 0.75)
-        ..style = PaintingStyle.fill;
-      canvas.drawCircle(
-        currentPos - Offset(currentRadius * 0.28, currentRadius * 0.28),
-        currentRadius * 0.35,
-        highlightPaint,
-      );
     }
   }
 
   @override
-  bool shouldRepaint(covariant _SmokePoofPainter oldDelegate) {
-    return oldDelegate.progress != progress;
-  }
+  bool shouldRepaint(_BurstPainter old) => false;
 }

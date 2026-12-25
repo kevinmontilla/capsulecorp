@@ -15,6 +15,10 @@ class StorageService {
     _prefs = await SharedPreferences.getInstance();
   }
 
+  Set<String> get keys => _prefs.getKeys();
+
+  Object? getRaw(String key) => _prefs.get(key);
+
   // Generic Getters/Setters
   String? getString(String key) => _prefs.getString(key);
   Future<void> setString(String key, String value) async {

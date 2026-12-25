@@ -12,6 +12,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../data/repository/agenda_repository.dart';
 import '../../data/repository/exercise_repository.dart';
 import '../../data/repository/workout_repository.dart';
+import '../utils/sync_merger.dart';
 
 class SyncService {
   static final SyncService _instance = SyncService._internal();
@@ -22,7 +23,9 @@ class SyncService {
   FirebaseFirestore? _db;
   bool _isInitialized = false;
 
-  final GoogleSignIn _googleSignIn = GoogleSignIn();
+  // En web se inicializa al construirse y falla sin clientId; allí se usa el
+  // popup de Firebase, así que solo se crea si hace falta (móvil).
+  late final GoogleSignIn _googleSignIn = GoogleSignIn();
   
   final _syncUpdateController = StreamController<String>.broadcast();
   Stream<String> get onSyncUpdate => _syncUpdateController.stream;
@@ -33,6 +36,7 @@ class SyncService {
   StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _routinesSub;
 
   User? get currentUser => _auth?.currentUser;
+  Stream<User?> get authChanges => _auth?.authStateChanges() ?? const Stream.empty();
   bool get isAnonymous => currentUser?.isAnonymous ?? true;
 
   Future<void> init() async {
@@ -41,6 +45,9 @@ class SyncService {
     try {
       _auth = FirebaseAuth.instance;
       _db = FirebaseFirestore.instance;
+      // Copia local de la nube: las escrituras sin red quedan en cola y se
+      // envían solas al volver la conexión (en web viene desactivado).
+      _db!.settings = const Settings(persistenceEnabled: true);
     } catch (e) {
       debugPrint("Firebase not initialized yet. SyncService disabled: $e");
       return;
@@ -50,33 +57,94 @@ class SyncService {
     _auth?.authStateChanges().listen((User? user) {
       if (user != null) {
         debugPrint("User detected: ${user.uid} (Anon: ${user.isAnonymous})");
+        _flushPending(user);
         _migrateLocalToCloud();
         _startListeners();
       } else {
         // If logged out, sign in anonymously again to keep app working
         debugPrint("User logged out. Re-authenticating anonymously...");
-        _auth?.signInAnonymously();
+        _signInAnonymously();
       }
     });
 
-    // 2. Initial validation
-    if (_auth?.currentUser == null) {
-      try {
-        await _auth?.signInAnonymously();
-      } catch (e) {
-        debugPrint("WARNING: Anonymous Auth failed. Is it enabled in Console? $e");
-        // Continue app flow even if auth fails, so we don't show Red Screen of Death
-      }
-    }
-    
-    // 3. Enable Network Monitoring
-    // Connectivity().onConnectivityChanged.listen((result) {
-    // Firebase automatically handles offline synchronization and queueing.
-    // });
+    // 2. Al volver la red, reintenta la identidad si arrancamos sin ella.
+    // No se espera a la red: la app tiene que abrir igual sin conexión.
+    Connectivity().onConnectivityChanged.listen((result) {
+      final online = !result.contains(ConnectivityResult.none);
+      if (online != isOnline.value) isOnline.value = online;
+      if (online && _auth?.currentUser == null) _signInAnonymously();
+    });
+    unawaited(Connectivity().checkConnectivity().then((result) {
+      isOnline.value = !result.contains(ConnectivityResult.none);
+    }).catchError((Object _) {}));
 
     _isInitialized = true;
   }
   
+  final ValueNotifier<bool> isOnline = ValueNotifier(true);
+
+  bool _signingIn = false;
+
+  Future<void> _signInAnonymously() async {
+    if (_signingIn) return;
+    _signingIn = true;
+    try {
+      await _auth?.signInAnonymously();
+    } catch (e) {
+      debugPrint("Sin identidad en la nube por ahora: $e");
+    } finally {
+      _signingIn = false;
+    }
+  }
+
+  // --- Cambios hechos sin identidad (primer uso sin conexión) ---
+
+  static const _pendingMetaKey = 'pending_metadata';
+  static const _pendingDeleteKey = 'pending_deletes';
+
+  List<String> _pending(String key) {
+    final raw = StorageService().getString(key);
+    return raw == null ? [] : List<String>.from(jsonDecode(raw));
+  }
+
+  void _addPending(String key, String value) {
+    final list = _pending(key);
+    if (list.contains(value)) return;
+    StorageService().setString(key, jsonEncode([...list, value]));
+  }
+
+  /// Sube lo pendiente ANTES de escuchar la nube, para que la primera
+  /// lectura ya incluya estos cambios y no los pise.
+  void _flushPending(User user) {
+    final storage = StorageService();
+    final root = _db!.collection('users').doc(user.uid);
+    for (final path in _pending(_pendingDeleteKey)) {
+      final i = path.indexOf('/');
+      root.collection(path.substring(0, i)).doc(path.substring(i + 1)).delete();
+    }
+    storage.remove(_pendingDeleteKey);
+    for (final key in _pending(_pendingMetaKey)) {
+      final value = storage.getRaw(key);
+      if (value != null) pushMetadata(key, value);
+    }
+    storage.remove(_pendingMetaKey);
+  }
+
+  Future<void> _delete(String collection, String id) async {
+    if (_hasNoUser) {
+      _addPending(_pendingDeleteKey, '$collection/$id');
+      return;
+    }
+    try {
+      await _db!.collection('users').doc(_auth!.currentUser!.uid)
+          .collection(collection).doc(id).delete();
+    } catch (e) {
+      debugPrint("Error deleting $collection/$id: $e");
+    }
+  }
+
+  bool get _hasNoUser => _auth?.currentUser == null || _db == null;
+
   // --- Auth Actions ---
   
   String? lastAuthError;
@@ -154,7 +222,7 @@ class SyncService {
        }
 
        // SYNC PROFILE DATA
-       if (credential != null && credential.user != null) {
+       if (credential.user != null) {
           final user = credential.user!;
           for (var profile in user.providerData) {
             if (profile.providerId == 'google.com') {
@@ -193,6 +261,8 @@ class SyncService {
     }
     await _auth?.signOut();
     AgendaRepository.clearCache();
+    ExerciseRepository().clearCache();
+    WorkoutRepository().clearCache();
     await StorageService().clearUserData();
   }
 
@@ -298,7 +368,11 @@ class SyncService {
   // --- Push Methods ---
   Future<void> pushExercise(ExerciseModel exercise) async {
     final user = _auth?.currentUser;
-    if (user == null || _db == null) return;
+    if (user == null || _db == null) {
+      // Se subirá entero cuando haya identidad.
+      await StorageService().setBool('exercises_migrated', false);
+      return;
+    }
     
     try {
       await _db!.collection('users').doc(user.uid)
@@ -310,7 +384,11 @@ class SyncService {
 
   Future<void> pushSession(WorkoutSessionModel session) async {
     final user = _auth?.currentUser;
-    if (user == null || _db == null) return;
+    if (user == null || _db == null) {
+      // Se subirá entero cuando haya identidad.
+      await StorageService().setBool('sessions_migrated', false);
+      return;
+    }
 
     try {
       await _db!.collection('users').doc(user.uid)
@@ -322,7 +400,11 @@ class SyncService {
 
   Future<void> pushRoutine(Map<String, dynamic> routineJson) async {
     final user = _auth?.currentUser;
-    if (user == null || _db == null) return;
+    if (user == null || _db == null) {
+      // Se subirá entero cuando haya identidad.
+      await StorageService().setBool('routines_migrated', false);
+      return;
+    }
 
     try {
       await _db!.collection('users').doc(user.uid)
@@ -334,7 +416,11 @@ class SyncService {
 
   Future<void> pushWeightLog(Map<String, dynamic> weightJson) async {
     final user = _auth?.currentUser;
-    if (user == null || _db == null) return;
+    if (user == null || _db == null) {
+      // Se subirá entero cuando haya identidad.
+      await StorageService().setBool('weight_migrated', false);
+      return;
+    }
 
     try {
       await _db!.collection('users').doc(user.uid)
@@ -344,32 +430,36 @@ class SyncService {
     }
   }
 
-  Future<void> deleteRoutine(String id) async {
-    final user = _auth?.currentUser;
-    if (user == null || _db == null) return;
-    try {
-      await _db!.collection('users').doc(user.uid).collection('routines').doc(id).delete();
-    } catch (e) {
-      debugPrint("Error deleting routine: $e");
-    }
+  Future<void> deleteRoutine(String id) => _delete('routines', id);
+  Future<void> deleteWeightLog(String id) => _delete('weight_logs', id);
+  Future<void> deleteSession(String id) => _delete('sessions', id);
+
+  /// Mientras lo local no haya terminado de subir, la nube se une a lo local
+  /// en vez de sustituirlo.
+  List<Map<String, dynamic>> _reconcile(
+    String key,
+    String flag,
+    QuerySnapshot<Map<String, dynamic>> snapshot, {
+    bool exercises = false,
+  }) {
+    final cloud = snapshot.docs.map((d) => d.data()).toList();
+    final storage = StorageService();
+    if (storage.getBool(flag) == true) return cloud;
+    final local = SyncMerger.decodeList(storage.getString(key));
+    return exercises
+        ? SyncMerger.exercises(local, cloud)
+        : SyncMerger.byId(local, cloud);
   }
 
-  Future<void> deleteWeightLog(String id) async {
-    final user = _auth?.currentUser;
-    if (user == null || _db == null) return;
-    try {
-      await _db!.collection('users').doc(user.uid).collection('weight_logs').doc(id).delete();
-    } catch (e) {
-      debugPrint("Error deleting weight log: $e");
-    }
-  }
-  
   StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _weightSub;
   StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _metadataSub;
 
   Future<void> pushMetadata(String key, dynamic value) async {
     final user = _auth?.currentUser;
-    if (user == null || _db == null) return;
+    if (user == null || _db == null) {
+      _addPending(_pendingMetaKey, key);
+      return;
+    }
     try {
       await _db!.collection('users').doc(user.uid).collection('metadata').doc('general').set({
         key: value
@@ -396,7 +486,7 @@ class SyncService {
     // Listen to Exercises
     _exercisesSub = _db!.collection('users').doc(user.uid).collection('exercises').snapshots().listen((snapshot) {
       try {
-        final exercises = snapshot.docs.map((d) => ExerciseModel.fromJson(d.data())).toList();
+        final exercises = _reconcile(StorageService.exerciseKey, 'exercises_migrated', snapshot, exercises: true).map(ExerciseModel.fromJson).toList();
           if (exercises.isNotEmpty) {
                final jsonStr = jsonEncode(exercises.map((e) => e.toJson()).toList());
                StorageService().setString(StorageService.exerciseKey, jsonStr);
@@ -412,7 +502,7 @@ class SyncService {
     // Listen to Sessions
     _sessionsSub = _db!.collection('users').doc(user.uid).collection('sessions').snapshots().listen((snapshot) {
       try {
-        final sessions = snapshot.docs.map((d) => WorkoutSessionModel.fromJson(d.data())).toList();
+        final sessions = _reconcile(StorageService.sessionKey, 'sessions_migrated', snapshot).map(WorkoutSessionModel.fromJson).toList();
           if (sessions.isNotEmpty) {
                final jsonStr = jsonEncode(sessions.map((e) => e.toJson()).toList());
                StorageService().setString(StorageService.sessionKey, jsonStr);
@@ -428,7 +518,7 @@ class SyncService {
     // Listen to Routines
     _routinesSub = _db!.collection('users').doc(user.uid).collection('routines').snapshots().listen((snapshot) {
       try {
-        final routines = snapshot.docs.map((d) => d.data()).toList();
+        final routines = _reconcile('routines_v1', 'routines_migrated', snapshot);
           if (routines.isNotEmpty) {
                final jsonStr = jsonEncode(routines);
                StorageService().setString('routines_v1', jsonStr);
@@ -444,7 +534,7 @@ class SyncService {
     // Listen to Weight Logs
     _weightSub = _db!.collection('users').doc(user.uid).collection('weight_logs').snapshots().listen((snapshot) {
       try {
-        final weightLogs = snapshot.docs.map((d) => d.data()).toList();
+        final weightLogs = _reconcile('weight_log_v1', 'weight_migrated', snapshot);
           if (weightLogs.isNotEmpty) {
              final jsonStr = jsonEncode(weightLogs);
              StorageService().setString('weight_log_v1', jsonStr);
@@ -463,7 +553,15 @@ class SyncService {
           final data = snapshot.data()!;
           data.forEach((key, value) async {
              final prefs = await SharedPreferences.getInstance();
-             if (value is String) {
+             if (key == 'user_rewards_v1' && value is String) {
+               final current = StorageService().getString(key);
+               final merged = SyncMerger.ledger(current, value);
+               if (merged != current) {
+                  await prefs.setString(key, merged);
+                  _syncUpdateController.add(key);
+               }
+               if (merged != value) pushMetadata(key, merged);
+             } else if (value is String) {
                final current = StorageService().getString(key);
                if (current != value) {
                   await prefs.setString(key, value);

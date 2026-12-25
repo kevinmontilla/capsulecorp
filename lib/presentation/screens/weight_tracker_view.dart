@@ -1,9 +1,11 @@
+import '../../core/config/theme/ship_palette.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'dart:convert';
 import 'dart:async';
 import 'package:intl/intl.dart';
 import '../../core/config/theme/app_colors.dart';
+import '../widgets/ship_kit.dart';
 import '../../core/services/storage_service.dart';
 import '../../core/services/sync_service.dart';
 
@@ -38,7 +40,7 @@ class WeightTrackerView extends StatefulWidget {
 
 class _WeightTrackerViewState extends State<WeightTrackerView> {
   List<WeightEntry> _entries = [];
-  bool _isCollapsed = false;
+  bool _showAll = false;
   double? _targetWeight;
 
   late StreamSubscription<String> _syncSub;
@@ -126,189 +128,69 @@ class _WeightTrackerViewState extends State<WeightTrackerView> {
     SyncService().deleteWeightLog(id);
   }
 
-  void _showEditWeightDialog(WeightEntry entry) {
-    final controller = TextEditingController(text: entry.weight.toString());
-    DateTime selectedDate = entry.date;
+  Widget _kiloField(TextEditingController controller) => TextField(
+        controller: controller,
+        autofocus: true,
+        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w900),
+        textAlign: TextAlign.center,
+        decoration: const InputDecoration(hintText: '00.0', suffixText: 'kg'),
+      );
 
-    showDialog(
-      context: context,
-      builder: (context) {
-        return StatefulBuilder(
-          builder: (context, setStateDialog) {
-            return AlertDialog(
-              backgroundColor: Theme.of(context).cardColor,
-              title: Text('EDITAR PESO', style: TextStyle(color: Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black, fontWeight: FontWeight.bold)),
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  TextField(
-                    controller: controller,
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    style: TextStyle(color: Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black, fontSize: 24),
-                    textAlign: TextAlign.center,
-                    decoration: const InputDecoration(
-                      hintText: '00.0', 
-                      hintStyle: TextStyle(color: Colors.grey),
-                      suffixText: 'kg',
-                      suffixStyle: TextStyle(color: AppColors.primary)
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  InkWell(
-                    onTap: () async {
-                      final picked = await showDatePicker(
-                        context: context,
-                        initialDate: selectedDate,
-                        firstDate: DateTime(2000),
-                        lastDate: DateTime.now(),
-                        builder: (context, child) {
-                          return Theme(
-                            data: Theme.of(context).copyWith(
-                              colorScheme: const ColorScheme.dark(
-                                primary: AppColors.primary,
-                                onPrimary: Colors.white,
-                                surface: Color(0xFF1E1E1E),
-                                onSurface: Colors.white,
-                              ),
-                            ),
-                            child: child!,
-                          );
-                        },
-                      );
-                      if (picked != null) {
-                        setStateDialog(() => selectedDate = picked);
-                      }
-                    },
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
-                      decoration: BoxDecoration(
-                        color: Theme.of(context).dividerColor.withOpacity(0.1),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          const Icon(Icons.calendar_today, color: AppColors.primary, size: 16),
-                          const SizedBox(width: 8),
-                          Text(
-                            DateFormat('dd MMM yyyy').format(selectedDate),
-                            style: TextStyle(color: Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              actions: [
-                TextButton(onPressed: () {
-                   _deleteEntry(entry.id);
-                   Navigator.pop(context);
-                }, child: const Text('ELIMINAR', style: TextStyle(color: Colors.red))),
-                TextButton(onPressed: () => Navigator.pop(context), child: const Text('CANCELAR', style: TextStyle(color: Colors.grey))),
-                TextButton(onPressed: () {
-                  final val = double.tryParse(controller.text);
-                  if (val != null) {
-                    _editEntry(entry, val, selectedDate);
-                    Navigator.pop(context);
-                  }
-                }, child: const Text('ACTUALIZAR', style: TextStyle(color: AppColors.primary, fontWeight: FontWeight.bold))),
-              ],
-            );
-          }
-        );
-      }
-    );
+  static double? _kilos(TextEditingController c) {
+    final v = double.tryParse(c.text.replaceAll(',', '.'));
+    return v != null && v > 0 ? v : null;
   }
 
-  void _showAddWeightDialog() {
-    final controller = TextEditingController();
-    DateTime selectedDate = DateTime.now();
-
+  void _weightDialog(WeightEntry? entry) {
+    final controller = TextEditingController(text: entry?.weight.toString());
+    DateTime date = entry?.date ?? DateTime.now();
     showDialog(
       context: context,
-      builder: (context) {
-        return StatefulBuilder(
-          builder: (context, setStateDialog) {
-            return AlertDialog(
-              backgroundColor: Theme.of(context).cardColor,
-              title: Text('REGISTRAR PESO', style: TextStyle(color: Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black, fontWeight: FontWeight.bold)),
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  TextField(
-                    controller: controller,
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    style: TextStyle(color: Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black, fontSize: 24),
-                    textAlign: TextAlign.center,
-                    decoration: const InputDecoration(
-                      hintText: '00.0', 
-                      hintStyle: TextStyle(color: Colors.grey),
-                      suffixText: 'kg',
-                      suffixStyle: TextStyle(color: AppColors.primary)
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  InkWell(
-                    onTap: () async {
-                      final picked = await showDatePicker(
-                        context: context,
-                        initialDate: selectedDate,
-                        firstDate: DateTime(2000),
-                        lastDate: DateTime.now(),
-                        builder: (context, child) {
-                          return Theme(
-                            data: Theme.of(context).copyWith(
-                              colorScheme: const ColorScheme.dark(
-                                primary: AppColors.primary,
-                                onPrimary: Colors.white,
-                                surface: Color(0xFF1E1E1E),
-                                onSurface: Colors.white,
-                              ),
-                            ),
-                            child: child!,
-                          );
-                        },
-                      );
-                      if (picked != null) {
-                        setStateDialog(() => selectedDate = picked);
-                      }
-                    },
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
-                      decoration: BoxDecoration(
-                        color: Theme.of(context).dividerColor.withOpacity(0.1),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          const Icon(Icons.calendar_today, color: AppColors.primary, size: 16),
-                          const SizedBox(width: 8),
-                          Text(
-                            DateFormat('dd MMM yyyy').format(selectedDate),
-                            style: TextStyle(color: Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
+      builder: (context) => StatefulBuilder(
+        builder: (context, setStateDialog) => ShipDialog(
+          title: entry == null ? 'Registrar peso' : 'Editar peso',
+          actions: [
+            if (entry == null)
+              ShipAction('Cancelar', () => Navigator.pop(context), kind: ShipActionKind.plain)
+            else
+              ShipAction('Eliminar', () {
+                _deleteEntry(entry.id);
+                Navigator.pop(context);
+              }, kind: ShipActionKind.danger),
+            ShipAction('Guardar', () {
+              final val = _kilos(controller);
+              if (val == null) return;
+              if (entry == null) {
+                _addEntry(val, date: date);
+              } else {
+                _editEntry(entry, val, date);
+              }
+              Navigator.pop(context);
+            }),
+          ],
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _kiloField(controller),
+              const SizedBox(height: 8),
+              TextButton.icon(
+                onPressed: () async {
+                  final picked = await showDatePicker(
+                    context: context,
+                    initialDate: date,
+                    firstDate: DateTime(2000),
+                    lastDate: DateTime.now(),
+                  );
+                  if (picked != null) setStateDialog(() => date = picked);
+                },
+                icon: const Icon(Icons.calendar_today, size: 17),
+                label: Text(DateFormat('dd/MM/yyyy').format(date)),
               ),
-              actions: [
-                TextButton(onPressed: () => Navigator.pop(context), child: const Text('CANCELAR', style: TextStyle(color: Colors.grey))),
-                TextButton(onPressed: () {
-                  final val = double.tryParse(controller.text);
-                  if (val != null) {
-                    _addEntry(val, date: selectedDate);
-                    Navigator.pop(context);
-                  }
-                }, child: const Text('GUARDAR', style: TextStyle(color: AppColors.primary, fontWeight: FontWeight.bold))),
-              ],
-            );
-          }
-        );
-      }
+            ],
+          ),
+        ),
+      ),
     );
   }
 
@@ -316,532 +198,144 @@ class _WeightTrackerViewState extends State<WeightTrackerView> {
     final controller = TextEditingController(text: _targetWeight?.toString() ?? '');
     showDialog(
       context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: Theme.of(context).cardColor,
-        title: Text('OBJETIVO DE PESO', style: TextStyle(color: Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black, fontWeight: FontWeight.bold)),
-        content: TextField(
-          controller: controller,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          style: TextStyle(color: Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black, fontSize: 24),
-          textAlign: TextAlign.center,
-          decoration: const InputDecoration(
-            hintText: '00.0', 
-            hintStyle: TextStyle(color: Colors.grey),
-            suffixText: 'kg',
-            suffixStyle: TextStyle(color: AppColors.primary)
-          ),
-        ),
+      builder: (context) => ShipDialog(
+        title: 'Peso objetivo',
         actions: [
-          TextButton(onPressed: () {
-             StorageService().remove('user_target_weight');
-             setState(() => _targetWeight = null);
-             Navigator.pop(context);
-          }, child: const Text('BORRAR', style: TextStyle(color: Colors.red))),
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('CANCELAR', style: TextStyle(color: Colors.grey))),
-          TextButton(onPressed: () {
-            final val = double.tryParse(controller.text);
-            if (val != null) {
-              StorageService().setDouble('user_target_weight', val);
-              setState(() => _targetWeight = val);
+          if (_targetWeight != null)
+            ShipAction('Quitar', () {
+              StorageService().remove('user_target_weight');
+              setState(() => _targetWeight = null);
               Navigator.pop(context);
-            }
-          }, child: const Text('GUARDAR', style: TextStyle(color: AppColors.primary, fontWeight: FontWeight.bold))),
+            }, kind: ShipActionKind.danger)
+          else
+            ShipAction('Cancelar', () => Navigator.pop(context), kind: ShipActionKind.plain),
+          ShipAction('Guardar', () {
+            final val = _kilos(controller);
+            if (val == null) return;
+            StorageService().setDouble('user_target_weight', val);
+            setState(() => _targetWeight = val);
+            Navigator.pop(context);
+          }),
         ],
+        child: _kiloField(controller),
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-
+    final ship = ShipPalette.of(context);
+    // Del más reciente al más antiguo.
+    final history = _entries.reversed.toList();
+    final visible = _showAll ? history : history.take(6).toList();
     return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.close, color: AppColors.primary),
-          tooltip: 'Cerrar',
-          onPressed: () {
-            if (widget.onBack != null) {
-              widget.onBack!();
-            } else {
-              Navigator.pop(context);
-            }
-          },
-        ),
-        title: const Text('HISTORIAL DE PESO', style: TextStyle(color: AppColors.primary, fontSize: 14, letterSpacing: 1.5, fontWeight: FontWeight.bold)),
-        centerTitle: true,
-        actions: [
-          IconButton(
-            icon: Icon(Icons.flag, color: _targetWeight != null ? AppColors.capsuleGreen : Colors.grey),
-            tooltip: 'Establecer Objetivo',
-            onPressed: _showTargetWeightDialog,
-          )
-        ],
-      ),
-      body: SingleChildScrollView(
-        child: Column(
-          children: [
-            // Header Controls
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 16),
-              child: _TimelineControls(
-                isCollapsed: _isCollapsed,
-                onCollapse: () => setState(() => _isCollapsed = true),
-                onExpand: () => setState(() => _isCollapsed = false),
-              ),
-            ),
-
-            Center(
-              child: SizedBox(
-                width: 260, // Restricted width for the active timeline "touch zone"
-                child: _WeightTimelineItems(
-                  entries: _entries,
-                  isCollapsed: _isCollapsed,
-                  onAddTap: _showAddWeightDialog,
-                  onEdit: _showEditWeightDialog,
-                ),
-              ),
-            ),
-            
-            const SizedBox(height: 16),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 24.0),
-              child: _WeightLogChart(entries: _entries, targetWeight: _targetWeight),
-            ),
-            const SizedBox(height: 140),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _TimelineControls extends StatelessWidget {
-  final bool isCollapsed;
-  final VoidCallback onCollapse;
-  final VoidCallback onExpand;
-
-  const _TimelineControls({required this.isCollapsed, required this.onCollapse, required this.onExpand});
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        const Text("LÍNEA DE TIEMPO", style: TextStyle(color: Colors.grey, letterSpacing: 2, fontSize: 10, fontWeight: FontWeight.bold)),
-        TextButton.icon(
-          onPressed: isCollapsed ? onExpand : onCollapse,
-          icon: Icon(isCollapsed ? Icons.unfold_more : Icons.unfold_less, color: AppColors.primary, size: 16),
-          label: Text(isCollapsed ? "EXPANDIR" : "COLAPSAR", style: const TextStyle(color: AppColors.primary, fontSize: 10, fontWeight: FontWeight.bold)),
-        ),
-      ],
-    );
-  }
-}
-
-class _WeightTimelineItems extends StatefulWidget {
-  final List<WeightEntry> entries;
-  final bool isCollapsed;
-  final VoidCallback onAddTap;
-  final Function(WeightEntry) onEdit;
-
-  const _WeightTimelineItems({
-    required this.entries, 
-    required this.isCollapsed, 
-    required this.onAddTap,
-    required this.onEdit,
-  });
-
-  @override
-  State<_WeightTimelineItems> createState() => _WeightTimelineItemsState();
-}
-
-class _WeightTimelineItemsState extends State<_WeightTimelineItems> {
-
-  @override
-  Widget build(BuildContext context) {
-    // EMPTY STATE: Show Initial Circle Placeholder that adds the first weight
-    if (widget.entries.isEmpty) {
-        return Center(
-             child: GestureDetector(
-               onTap: widget.onAddTap,
-               child: const _InitialWeightEmptyNode(),
-             )
-        );
-    }
-
-    List<Widget> items = [];
-
-    if (widget.isCollapsed && widget.entries.length >= 2) {
-      // COLLAPSED VIEW
-      final first = widget.entries.first;
-      final last = widget.entries.last;
-      
-      items.add(_TimelineNode(
-        isFirst: true,
-        child: _WeightEntryCard(
-           entry: first, 
-           isFirst: true, 
-           onLongPress: () => widget.onEdit(first)
-        ),
-      ));
-
-      final diff = last.weight - first.weight;
-      items.add(_TimelineNode(
-        child: _DifferencePill(diff: diff, isTotal: true),
-      ));
-
-      items.add(_TimelineNode(
-        showLineAfter: true,
-        child: _WeightEntryCard(
-           entry: last, 
-           isLatest: true, 
-           onLongPress: () => widget.onEdit(last)
-        ),
-      ));
-
-    } else {
-      // EXPANDED VIEW
-      for (int i = 0; i < widget.entries.length; i++) {
-        final entry = widget.entries[i];
-        final isFirst = i == 0;
-        
-        items.add(_TimelineNode(
-          isFirst: isFirst,
-          child: _WeightEntryCard(
-            entry: entry, 
-            isFirst: isFirst, 
-            isLatest: i == widget.entries.length - 1,
-            onLongPress: () => widget.onEdit(entry),
-          ),
-        ));
-
-        if (i < widget.entries.length - 1) {
-          final next = widget.entries[i+1];
-          final diff = next.weight - entry.weight;
-          items.add(_TimelineNode(
-             child: _DifferencePill(diff: diff),
-          ));
-        }
-      }
-    }
-
-    // Add Button
-    items.add(_TimelineNode(
-      isLast: true,
-      child: _AddWeightButton(onTap: widget.onAddTap),
-    ));
-    items.add(const SizedBox(height: 16));
-    items.add(const _StatusText());
-    
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: items,
-      ),
-    );
-  }
-}
-
-// --- Components ---
-
-class _WeightEntryCard extends StatelessWidget {
-  final WeightEntry entry;
-  final bool isFirst;
-  final bool isLatest;
-  final VoidCallback? onLongPress;
-
-  const _WeightEntryCard({
-    required this.entry, 
-    this.isFirst = false, 
-    this.isLatest = false,
-    this.onLongPress,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    Widget content;
-    if (isFirst) {
-      content = _InitialWeightCircle(weight: entry.weight, date: entry.date);
-    } else if (isLatest) {
-      content = _CurrentWeightCircle(weight: entry.weight, date: entry.date);
-    } else {
-      content = Column(
-        children: [
-          Text('${entry.date.day} ${['ENE', 'FEB', 'MAR', 'ABR', 'MAY', 'JUN', 'JUL', 'AGO', 'SEP', 'OCT', 'NOV', 'DIC'][entry.date.month - 1]} ${entry.date.year}', style: TextStyle(color: Colors.grey[600], fontSize: 10)),
-          const SizedBox(height: 4),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
-            decoration: BoxDecoration(
-              color: Theme.of(context).cardColor,
-              border: Border.all(color: Theme.of(context).dividerColor),
-              borderRadius: BorderRadius.circular(16),
-              boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.1), blurRadius: 10)],
-            ),
-            child: Column(
-              children: [
-                Text(entry.weight.toStringAsFixed(1), style: TextStyle(color: Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black, fontSize: 24, fontWeight: FontWeight.bold)),
-                const Text('kg', style: TextStyle(color: Colors.grey, fontSize: 10)),
-              ],
-            ),
-          ),
-        ],
-      );
-    }
-    
-    return GestureDetector(
-      onLongPress: onLongPress,
-      behavior: HitTestBehavior.opaque, // Ensure clicks are caught
-      child: content,
-    );
-  }
-}
-
-class _DifferencePill extends StatelessWidget {
-  final double diff;
-  final bool isTotal;
-  const _DifferencePill({required this.diff, this.isTotal = false});
-
-  @override
-  Widget build(BuildContext context) {
-    final displayColor = diff >= 0 ? AppColors.capsuleGreen : Colors.redAccent;
-    final icon = diff >= 0 ? Icons.arrow_upward : Icons.arrow_downward;
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      decoration: BoxDecoration(
-        color: Theme.of(context).cardColor,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: displayColor.withOpacity(0.5)),
-        boxShadow: [BoxShadow(color: displayColor.withOpacity(0.2), blurRadius: 10)],
-      ),
-      child: Column(
-        children: [
-          Row(
-            mainAxisSize: MainAxisSize.min,
+      backgroundColor: ship.wall,
+      body: ShipBackdrop(
+        child: SafeArea(
+          bottom: false,
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 110),
             children: [
-              Icon(icon, color: displayColor, size: 12),
-              const SizedBox(width: 4),
-              Text(diff.abs().toStringAsFixed(1), style: TextStyle(color: Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black, fontWeight: FontWeight.bold, fontSize: isTotal ? 16 : 12)),
-              const SizedBox(width: 2),
-              Text('kg', style: TextStyle(color: displayColor, fontSize: 10)),
-            ],
-          ),
-          if (isTotal)
-             Text('DELTA TOTAL', style: TextStyle(fontSize: 8, color: displayColor, letterSpacing: 1)),
-        ],
-      )
-    );
-  }
-}
-
-class _InitialWeightEmptyNode extends StatelessWidget {
-  const _InitialWeightEmptyNode();
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-         const Text('INICIAR REGISTRO', style: TextStyle(color: AppColors.primary, fontSize: 12, letterSpacing: 1.5, fontWeight: FontWeight.bold)),
-         const SizedBox(height: 16),
-         Container(
-          width: 100, height: 100,
-          decoration: BoxDecoration(
-            color: Theme.of(context).cardColor, 
-            shape: BoxShape.circle,
-            border: Border.all(color: AppColors.primary.withOpacity(0.5), width: 2, style: BorderStyle.none),
-          ),
-          child: CustomPaint(
-            painter: _DashedCirclePainter(color: Theme.of(context).dividerColor),
-            child: Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
+              ShipConsole(
                 children: [
-                  const Icon(Icons.add, color: AppColors.primary, size: 32),
-                  const SizedBox(height: 4),
-                  const Text('PESO INICIAL', style: TextStyle(color: Colors.grey, fontSize: 8, letterSpacing: 1)),
+                  ShipHeader(
+                    title: 'Peso',
+                    onBack: widget.onBack ?? () => Navigator.pop(context),
+                    actions: [
+                      TextButton.icon(
+                        onPressed: _showTargetWeightDialog,
+                        icon: const Icon(Icons.flag, size: 18),
+                        label: const Text('Objetivo',
+                            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+                      ),
+                    ],
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: _WeightScreen(entries: _entries, targetWeight: _targetWeight),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: ShipButton(
+                      label: _entries.isEmpty ? 'Anotar el primer peso' : 'Anotar peso',
+                      icon: Icons.add,
+                      onTap: () => _weightDialog(null),
+                    ),
+                  ),
                 ],
               ),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _InitialWeightCircle extends StatelessWidget {
-  final double weight;
-  final DateTime date;
-  const _InitialWeightCircle({required this.weight, required this.date});
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      children: [
-        Text('${date.day} ${['ENE', 'FEB', 'MAR', 'ABR', 'MAY', 'JUN', 'JUL', 'AGO', 'SEP', 'OCT', 'NOV', 'DIC'][date.month - 1]} ${date.year}', style: TextStyle(color: Colors.grey[600], fontSize: 10)),
-        const SizedBox(height: 4),
-        Container(
-          width: 100, height: 100,
-          decoration: BoxDecoration(
-            color: Theme.of(context).cardColor, 
-            shape: BoxShape.circle,
-            border: Border.all(color: Theme.of(context).dividerColor, width: 2, style: BorderStyle.none),
-          ),
-          child: CustomPaint(
-            painter: _DashedCirclePainter(color: Theme.of(context).dividerColor),
-            child: Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const Text('INICIAL', style: TextStyle(color: Colors.grey, fontSize: 10, letterSpacing: 1.5, fontWeight: FontWeight.bold)),
-                  const SizedBox(height: 4),
-                  Text(weight.toStringAsFixed(1), style: TextStyle(color: Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black, fontSize: 24, fontWeight: FontWeight.bold)),
-                  const Text('kg', style: TextStyle(color: Colors.grey, fontSize: 10)),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _CurrentWeightCircle extends StatelessWidget {
-    final double weight;
-  final DateTime date;
-  const _CurrentWeightCircle({required this.weight, required this.date});
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      children: [
-        Text('${date.day} ${['ENE', 'FEB', 'MAR', 'ABR', 'MAY', 'JUN', 'JUL', 'AGO', 'SEP', 'OCT', 'NOV', 'DIC'][date.month - 1]} ${date.year}', style: TextStyle(color: Colors.grey[600], fontSize: 10)),
-        const SizedBox(height: 4),
-        Container(
-          width: 130, height: 130,
-          decoration: BoxDecoration(
-            color: Theme.of(context).cardColor,
-            shape: BoxShape.circle,
-            boxShadow: [
-               BoxShadow(color: AppColors.primary.withOpacity(0.25), blurRadius: 30),
-            ]
-          ),
-          child: Stack(
-            children: [
-               Positioned.fill(
-                 child: Container(
-                   decoration: BoxDecoration(
-                     shape: BoxShape.circle,
-                     border: Border.all(color: AppColors.primary, width: 3),
-                   ),
-                 ),
-               ),
-               Center(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
+              if (history.isNotEmpty) ...[
+                const SizedBox(height: 16),
+                ShipConsole(
                   children: [
-                    const Text('ACTUAL', style: TextStyle(color: AppColors.primary, fontSize: 10, letterSpacing: 1.5, fontWeight: FontWeight.bold)),
-                    const SizedBox(height: 4),
-                    Text(weight.toStringAsFixed(1), style: TextStyle(color: Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black, fontSize: 36, fontWeight: FontWeight.bold)),
-                    Text('kg', style: TextStyle(color: AppColors.primary.withOpacity(0.8), fontSize: 12)),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(18, 14, 18, 12),
+                      child: Text('Historial',
+                          style: TextStyle(
+                              color: ship.ink, fontSize: 17, fontWeight: FontWeight.w700)),
+                    ),
+                    for (final (i, e) in visible.indexed)
+                      _WeightRow(
+                        entry: e,
+                        previous: i + 1 < history.length ? history[i + 1] : null,
+                        onTap: () => _weightDialog(e),
+                      ),
+                    if (history.length > 6)
+                      TextButton(
+                        style: TextButton.styleFrom(minimumSize: const Size.fromHeight(50)),
+                        onPressed: () => setState(() => _showAll = !_showAll),
+                        child: Text(_showAll ? 'Ver menos' : 'Ver los ${history.length} registros',
+                            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+                      ),
                   ],
                 ),
-               ),
+              ],
             ],
           ),
         ),
-      ],
+      ),
     );
   }
 }
 
-class _TimelineNode extends StatelessWidget {
-  final Widget child;
-  final bool isFirst;
-  final bool isLast;
-  final bool showLineAfter;
+const _months = [
+  'ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic' //
+];
+String _day(DateTime d) => '${d.day} ${_months[d.month - 1]}';
 
-  const _TimelineNode({
-    required this.child,
-    this.isFirst = false,
-    this.isLast = false,
-    this.showLineAfter = false,
-  });
+/// Diferencia con signo: «+0.4 kg», «−1.2 kg».
+String _delta(double v) =>
+    '${v > 0 ? '+' : v < 0 ? '−' : ''}${v.abs().toStringAsFixed(1)} kg';
+
+/// Un registro. Tocar para corregirlo o borrarlo.
+class _WeightRow extends StatelessWidget {
+  final WeightEntry entry;
+  final WeightEntry? previous;
+  final VoidCallback onTap;
+  const _WeightRow({required this.entry, required this.previous, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
-    return Stack(
-      children: [
-        // Line Logic
-        Positioned(
-          top: 0, bottom: 0, left: 0, right: 0,
-          child: Center(
-            child: Container(
-              width: 2,
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [
-                     if (isFirst) Colors.transparent else AppColors.primary.withOpacity(0.5),
-                     AppColors.primary,
-                     if (isLast) Colors.transparent else AppColors.primary,
-                  ],
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                ),
-              ),
-            ),
-          ),
-        ),
-
-        Center(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 4.0),
-            child: child,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _AddWeightButton extends StatelessWidget {
-  final VoidCallback? onTap;
-  const _AddWeightButton({this.onTap});
-  @override
-  Widget build(BuildContext context) {
+    final ship = ShipPalette.of(context);
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(20),
-      child: Container(
-        width: 40, height: 40,
-        decoration: BoxDecoration(
-          color: Theme.of(context).cardColor, 
-          shape: BoxShape.circle,
-          border: Border.all(color: AppColors.primary),
-          boxShadow: [BoxShadow(color: AppColors.primary.withOpacity(0.3), blurRadius: 10)]
-        ),
-        child: const Icon(Icons.add, color: AppColors.primary),
-      ),
-    );
-  }
-}
-
-class _StatusText extends StatelessWidget {
-  const _StatusText();
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: RichText(
-        textAlign: TextAlign.center,
-        text: TextSpan(
-          style: const TextStyle(fontSize: 10, letterSpacing: 2.0, fontFamily: 'Roboto'),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(18, 14, 12, 14),
+        child: Row(
           children: [
-             TextSpan(text: 'ESTADO DE MASA: ', style: TextStyle(color: Theme.of(context).textTheme.bodySmall?.color)),
-            const TextSpan(text: 'OPTIMIZADO', style: TextStyle(color: AppColors.capsuleGreen, fontWeight: FontWeight.bold)),
+            Expanded(
+              child: Text('${_day(entry.date)} ${entry.date.year}',
+                  style: TextStyle(color: ship.inkSoft, fontSize: 15)),
+            ),
+            Text(previous == null ? 'Inicial' : _delta(entry.weight - previous!.weight),
+                style: TextStyle(color: ship.inkSoft, fontSize: 14)),
+            SizedBox(
+              width: 86,
+              child: Text('${entry.weight.toStringAsFixed(1)} kg',
+                  textAlign: TextAlign.right,
+                  style: TextStyle(color: ship.ink, fontSize: 16, fontWeight: FontWeight.w700)),
+            ),
+            Icon(Icons.chevron_right, color: ship.inkSoft, size: 20),
           ],
         ),
       ),
@@ -849,62 +343,37 @@ class _StatusText extends StatelessWidget {
   }
 }
 
-class _DashedCirclePainter extends CustomPainter {
-  final Color color;
-  _DashedCirclePainter({this.color = Colors.white24});
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = color
-      ..strokeWidth = 2
-      ..style = PaintingStyle.stroke;
-      
-    var path = Path()
-      ..addOval(Rect.fromLTWH(0, 0, size.width, size.height));
-
-    final dashPath = Path();
-    final dashWidth = 5.0;
-    final dashSpace = 5.0;
-    double distance = 0.0;
-    for (final pathMetric in path.computeMetrics()) {
-      while (distance < pathMetric.length) {
-        dashPath.addPath(
-          pathMetric.extractPath(distance, distance + dashWidth),
-          Offset.zero,
-        );
-        distance += dashWidth + dashSpace;
-      }
-    }
-    canvas.drawPath(dashPath, paint);
-  }
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
-}
-
-class _WeightLogChart extends StatefulWidget {
+/// Pantalla con el peso actual, el objetivo y la gráfica.
+class _WeightScreen extends StatefulWidget {
   final List<WeightEntry> entries;
   final double? targetWeight;
-  const _WeightLogChart({required this.entries, this.targetWeight});
+  const _WeightScreen({required this.entries, this.targetWeight});
 
   @override
-  State<_WeightLogChart> createState() => _WeightLogChartState();
+  State<_WeightScreen> createState() => _WeightScreenState();
 }
 
+class _WeightScreenState extends State<_WeightScreen> {
+  int _viewMode = 1; // 0 esta semana, 1 últimos 30 días con registro.
 
-class _WeightLogChartState extends State<_WeightLogChart> {
-  // 0 = Weekly, 1 = Last 30 Days, 2 = Annual
-  int _viewMode = 0;
+  static const _soft = TextStyle(color: AppColors.crtSubtext, fontSize: 14);
 
   @override
   Widget build(BuildContext context) {
-    // PREPARE DATA
+    if (widget.entries.isEmpty) {
+      return const ShipScreen(
+        padding: EdgeInsets.symmetric(vertical: 34, horizontal: 20),
+        child: Text('Todavía no hay registros. Anota el primero para ver tu evolución.',
+            textAlign: TextAlign.center, style: _soft),
+      );
+    }
+    final latest = widget.entries.last;
+    final first = widget.entries.first;
+    final target = widget.targetWeight;
+
     List<FlSpot> spots = [];
     Map<int, String> xLabels = {};
     
-    // For % calculation
-    double startVal = 0;
-    double endVal = 0;
     bool hasData = false;
 
     if (_viewMode == 0) {
@@ -930,7 +399,7 @@ class _WeightLogChartState extends State<_WeightLogChart> {
       
       // X Labels are fixed Mon..Sun
       xLabels = {
-        0: 'LUN', 1: 'MAR', 2: 'MIÉ', 3: 'JUE', 4: 'VIE', 5: 'SÁB', 6: 'DOM'
+        0: 'Lun', 1: 'Mar', 2: 'Mié', 3: 'Jue', 4: 'Vie', 5: 'Sáb', 6: 'Dom'
       };
 
     } else if (_viewMode == 1) {
@@ -964,15 +433,13 @@ class _WeightLogChartState extends State<_WeightLogChart> {
          
          // Labels: Show maybe 4-5 labels sparsely?
          if (i == 0 || i == last30Keys.length - 1 || i == (last30Keys.length / 2).round()) {
-           xLabels[i] = DateFormat('d MMM').format(entry.date).toUpperCase();
+           xLabels[i] = _day(entry.date);
          }
        }
     }
 
     if (spots.isNotEmpty) {
       hasData = true;
-      startVal = spots.first.y;
-      endVal = spots.last.y;
     }
 
     double minWeight = double.infinity;
@@ -1007,133 +474,132 @@ class _WeightLogChartState extends State<_WeightLogChart> {
       if (minWeight < 0) minWeight = 0;
     }
 
-    double delta = endVal - startVal;
-    // ... rest of chart build
-    // I need to provide the REST of the build method which was truncated.
-    
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(24),
-      decoration: BoxDecoration(
-        color: Theme.of(context).cardColor,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Theme.of(context).dividerColor),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-           Row(
-             mainAxisAlignment: MainAxisAlignment.spaceBetween,
-             children: [
-               Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                 const Text("ESTADÍSTICAS", style: TextStyle(color: Colors.grey, fontSize: 10, letterSpacing: 1.5, fontWeight: FontWeight.bold)),
-                 const SizedBox(height: 4),
-                 if (hasData)
-                   Row(children: [
-                     Icon(delta >= 0 ? Icons.arrow_upward : Icons.arrow_downward, color: delta >=0 ? AppColors.capsuleGreen : Colors.red, size: 16),
-                     const SizedBox(width: 4),
-                     Text("${delta.abs().toStringAsFixed(1)} kg", style: TextStyle(color: Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black, fontSize: 16, fontWeight: FontWeight.bold)),
-                   ])
-                 else
-                   Text("--", style: TextStyle(color: Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black)),
-               ]),
-               
-               // View Toggle
-               DropdownButton<int>(
-                 value: _viewMode,
-                 dropdownColor: Theme.of(context).cardColor,
-                 underline: const SizedBox(),
-                 icon: const Icon(Icons.arrow_drop_down, color: AppColors.primary),
-                 style: TextStyle(fontSize: 12, color: Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black),
-                 onChanged: (v) {
-                   if (v != null) setState(() => _viewMode = v);
-                 },
-                 items: const [
-                   DropdownMenuItem(value: 0, child: Text("ESTA SEMANA")),
-                   DropdownMenuItem(value: 1, child: Text("HISTORIAL 30D")),
-                 ],
-               )
-             ]
-           ),
-           const SizedBox(height: 24),
-           
-           Container(
-             height: 200,
-             child: hasData 
-             ? LineChart(
-                 LineChartData(
-                    minY: minWeight,
-                    maxY: maxWeight,
-                    minX: _viewMode == 0 ? 0 : 0,
-                    maxX: _viewMode == 0 ? 6 : (spots.isNotEmpty ? spots.length.toDouble() - 1 : 0),
-                    gridData: FlGridData(
-                      show: true, 
-                      drawVerticalLine: false, 
-                      getDrawingHorizontalLine: (v) {
-                        if (widget.targetWeight != null && (v - widget.targetWeight!).abs() < 0.1) {
-                          return const FlLine(color: Colors.transparent, strokeWidth: 0);
-                        }
-                        return FlLine(
-                          color: Theme.of(context).brightness == Brightness.dark ? Colors.white.withOpacity(0.05) : Colors.black.withOpacity(0.05),
-                          strokeWidth: 1
-                        );
-                      }
-                    ),
-                    titlesData: FlTitlesData(
-                      leftTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                      rightTitles: AxisTitles(sideTitles: SideTitles(showTitles: true, reservedSize: 42, getTitlesWidget: _rightTitles)),
-                      topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                      bottomTitles: AxisTitles(sideTitles: SideTitles(showTitles: true, interval: 1, getTitlesWidget: (v, m) => _bottomTitles(v, m, xLabels))),
-                    ),
-                   borderData: FlBorderData(show: false),
-                   lineBarsData: [
-                     LineChartBarData(
-                       spots: spots,
-                       isCurved: true,
-                       color: AppColors.primary,
-                       barWidth: 3,
-                       isStrokeCapRound: true,
-                       dotData: FlDotData(show: true, getDotPainter: (spot, percent, barData, index) {
-                         return FlDotCirclePainter(radius: 4, color: AppColors.primary, strokeWidth: 2, strokeColor: Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black);
-                       }),
-                       belowBarData: BarAreaData(show: true, color: AppColors.primary.withOpacity(0.1)),
-                     ),
-                   ],
-                     extraLinesData: ExtraLinesData(
-                       horizontalLines: widget.targetWeight != null ? [
-                         HorizontalLine(
-                           y: widget.targetWeight!,
-                           color: AppColors.capsuleGreen.withOpacity(0.5),
-                           strokeWidth: 2,
-                           dashArray: [5, 5],
-                           label: HorizontalLineLabel(show: true, alignment: Alignment.topRight, padding: const EdgeInsets.only(right: 5, bottom: 5), style: const TextStyle(color: AppColors.capsuleGreen, fontSize: 10, fontWeight: FontWeight.bold), labelResolver: (line) => 'OBJETIVO')
-                         )
-                       ] : [],
-                     ),
-                   ),
-                 )
-             : const Center(child: Text("Sin datos suficientes", style: TextStyle(color: Colors.grey))),
-           ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ShipScreen(
+          padding: const EdgeInsets.fromLTRB(18, 14, 10, 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Peso actual', style: _soft),
+              Text('${latest.weight.toStringAsFixed(1)} kg',
+                  style: const TextStyle(
+                      color: AppColors.crtTextGreen,
+                      fontSize: 42,
+                      height: 1.15,
+                      fontWeight: FontWeight.w900)),
+              if (widget.entries.length > 1)
+                Text('${_delta(latest.weight - first.weight)} desde el ${_day(first.date)}',
+                    style: _soft),
+              if (target != null)
+                Text(
+                    (latest.weight - target).abs() < 0.05
+                        ? 'Objetivo de ${target.toStringAsFixed(1)} kg cumplido'
+                        : 'Objetivo ${target.toStringAsFixed(1)} kg: faltan '
+                            '${(latest.weight - target).abs().toStringAsFixed(1)} kg',
+                    style: _soft),
+              const SizedBox(height: 14),
+              SizedBox(
+                height: 170,
+                child: hasData
+                    ? LineChart(_chart(spots, xLabels, minWeight, maxWeight))
+                    : const Center(child: Text('Sin registros esta semana.', style: _soft)),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        ShipTabs(
+          items: const [(null, 'Esta semana'), (null, 'Últimos 30')],
+          index: _viewMode,
+          onChanged: (i) => setState(() => _viewMode = i),
+        ),
+      ],
+    );
+  }
+
+  LineChartData _chart(
+          List<FlSpot> spots, Map<int, String> labels, double minWeight, double maxWeight) =>
+      LineChartData(
+        minY: minWeight,
+        maxY: maxWeight,
+        minX: 0,
+        maxX: _viewMode == 0 ? 6 : spots.length.toDouble() - 1,
+        gridData: FlGridData(
+          drawVerticalLine: false,
+          getDrawingHorizontalLine: (_) =>
+              const FlLine(color: AppColors.crtGrid, strokeWidth: 1),
+        ),
+        titlesData: FlTitlesData(
+          leftTitles: const AxisTitles(),
+          topTitles: const AxisTitles(),
+          rightTitles: AxisTitles(
+              sideTitles: SideTitles(
+                  showTitles: true,
+                  reservedSize: 44,
+                  getTitlesWidget: (v, meta) => v == meta.max || v == meta.min
+                      ? const SizedBox.shrink()
+                      : Padding(
+                          padding: const EdgeInsets.only(left: 8),
+                          child: Text(v.toStringAsFixed(1), softWrap: false, style: _axis)))),
+          bottomTitles: AxisTitles(
+              sideTitles: SideTitles(
+                  showTitles: true,
+                  interval: 1,
+                  reservedSize: 28,
+                  getTitlesWidget: (v, meta) => v % 1 != 0 || labels[v.toInt()] == null
+                      ? const SizedBox.shrink()
+                      : SideTitleWidget(
+                          meta: meta,
+                          fitInside: SideTitleFitInsideData.fromTitleMeta(meta),
+                          child: Text(labels[v.toInt()]!, style: _axis)))),
+        ),
+        borderData: FlBorderData(show: false),
+        lineTouchData: LineTouchData(
+          getTouchedSpotIndicator: (_, spots) => [
+            for (final _ in spots)
+              const TouchedSpotIndicatorData(
+                  FlLine(color: AppColors.crtSubtext, strokeWidth: 1), FlDotData(show: true)),
+          ],
+          touchTooltipData: LineTouchTooltipData(
+            getTooltipColor: (_) => AppColors.crtGrid,
+            fitInsideHorizontally: true,
+            fitInsideVertically: true,
+            getTooltipItems: (spots) => [
+              for (final s in spots)
+                LineTooltipItem('${s.y.toStringAsFixed(1)} kg',
+                    const TextStyle(color: AppColors.crtTextGreen, fontWeight: FontWeight.w700)),
+            ],
+          ),
+        ),
+        lineBarsData: [
+          LineChartBarData(
+            spots: spots,
+            isCurved: true,
+            preventCurveOverShooting: true,
+            color: AppColors.crtTextGreen,
+            barWidth: 2.5,
+            dotData: FlDotData(
+                getDotPainter: (_, __, ___, ____) => FlDotCirclePainter(
+                    radius: 3.5, color: AppColors.crtTextGreen, strokeWidth: 0)),
+          ),
         ],
-      ),
-    );
-  }
-
-  Widget _rightTitles(double value, TitleMeta meta) {
-    if (value == meta.max || value == meta.min) return const SizedBox.shrink();
-    return Padding(
-      padding: const EdgeInsets.only(left: 8.0),
-      child: Text(value.toStringAsFixed(1), style: TextStyle(color: Colors.grey[600], fontSize: 10), softWrap: false),
-    );
-  }
-
-  Widget _bottomTitles(double value, TitleMeta meta, Map<int, String> labels) {
-    if (value % 1 == 0 && labels.containsKey(value.toInt())) {
-      return Padding(
-        padding: const EdgeInsets.only(top: 8.0),
-        child: Text(labels[value.toInt()]!, style: TextStyle(color: Colors.grey[600], fontSize: 10, fontWeight: FontWeight.bold)),
+        extraLinesData: ExtraLinesData(horizontalLines: [
+          if (widget.targetWeight != null)
+            HorizontalLine(
+              y: widget.targetWeight!,
+              color: AppColors.actionOrange,
+              strokeWidth: 1.5,
+              dashArray: [5, 5],
+              label: HorizontalLineLabel(
+                  show: true,
+                  alignment: Alignment.topLeft,
+                  style: const TextStyle(color: AppColors.actionOrange, fontSize: 13),
+                  labelResolver: (_) => 'Objetivo'),
+            ),
+        ]),
       );
-    }
-    return const SizedBox();
-  }
+
+  static const _axis = TextStyle(color: AppColors.crtSubtext, fontSize: 13);
 }

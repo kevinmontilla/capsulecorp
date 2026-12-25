@@ -3,13 +3,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/services/storage_service.dart';
 
 class ThemeNotifier extends StateNotifier<ThemeMode> {
-  ThemeNotifier() : super(ThemeMode.dark) {
+  ThemeNotifier() : super(ThemeMode.light) {
     _loadTheme();
   }
 
   void _loadTheme() {
-    // Default to dark
-    final isDark = StorageService().getBool('is_dark_mode') ?? true;
+    // De serie, la cabina clara. Se respeta lo que ya hubiera elegido.
+    final isDark = StorageService().getBool('is_dark_mode') ?? false;
     state = isDark ? ThemeMode.dark : ThemeMode.light;
   }
 

@@ -4,7 +4,6 @@ import '../../core/config/theme/app_colors.dart';
 import '../../core/services/storage_service.dart';
 import '../../core/services/sync_service.dart';
 import '../../core/services/gamification_service.dart';
-import '../../data/repository/workout_repository.dart';
 import '../../data/repository/agenda_repository.dart';
 import 'package:capsule_corp_training/presentation/screens/weight_tracker_view.dart';
 import 'package:capsule_corp_training/presentation/screens/stats_view.dart';
@@ -13,7 +12,18 @@ import 'package:capsule_corp_training/presentation/screens/profile_view.dart';
 import 'package:capsule_corp_training/presentation/screens/catalog_view.dart';
 import 'package:capsule_corp_training/presentation/screens/workout_session_screen.dart';
 import 'package:capsule_corp_training/presentation/widgets/home_components.dart';
-import 'package:capsule_corp_training/presentation/widgets/cockpit_vector_background.dart';
+import '../../core/config/theme/ship_palette.dart';
+import '../../core/logic/guide.dart';
+import '../../core/logic/power_engine.dart';
+import '../../core/logic/rewards.dart';
+import '../../core/services/reward_service.dart';
+import '../widgets/companion_avatar.dart';
+import '../../data/models/workout_session_model.dart';
+import '../../data/repository/workout_repository.dart';
+import '../widgets/session_sheet.dart';
+import '../widgets/ship_kit.dart';
+import 'hangar_view.dart';
+import 'ritual_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -42,7 +52,7 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF070B14),
+      backgroundColor: ShipPalette.of(context).deckLow,
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 500),
@@ -139,6 +149,22 @@ class _CockpitHubViewState extends State<_CockpitHubView> {
     super.dispose();
   }
 
+  Future<void> _open(Widget screen) async {
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
+    // El color de los mandos y la semana pueden haber cambiado.
+    widget.onRefresh();
+    if (mounted) setState(() {});
+  }
+
+  void _resumeWorkout() => _open(WorkoutSessionScreen(
+        routines: const [],
+        resume: true,
+        onCompleted: () {
+          widget.onRefresh();
+          if (mounted) setState(() {});
+        },
+      ));
+
   void _startDailyWorkout() {
     final now = DateTime.now();
     final repo = AgendaRepository();
@@ -151,7 +177,6 @@ class _CockpitHubViewState extends State<_CockpitHubView> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text("No tienes misiones programadas para hoy."),
-          backgroundColor: AppColors.actionOrange,
         ),
       );
     } else {
@@ -170,202 +195,324 @@ class _CockpitHubViewState extends State<_CockpitHubView> {
     }
   }
 
-  void _startFreeWorkout() {
+  Future<void> _startFreeWorkout() async {
+    // Empezar otro pisaría el borrador del que está a medias.
+    if (WorkoutSessionScreen.hasDraft) {
+      final choice = await showDialog<String>(
+        context: context,
+        builder: (c) => ShipDialog(
+          title: 'Entrenamiento a medias',
+          message: 'Si empiezas otro, se pierde lo que llevabas marcado.',
+          actions: [
+            ShipAction('Seguir con él', () => Navigator.pop(c, 'resume')),
+            ShipAction('Empezar otro', () => Navigator.pop(c, 'new'),
+                kind: ShipActionKind.danger),
+          ],
+        ),
+      );
+      if (choice == null || !mounted) return;
+      if (choice == 'resume') {
+        _resumeWorkout();
+        return;
+      }
+      await StorageService().remove(WorkoutSessionScreen.draftKey);
+      if (!mounted) return;
+    }
+    // Las tres últimas sesiones con títulos distintos.
+    final titles = <String>{};
+    final recent =
+        WorkoutRepository().recent().where((s) => titles.add(s.title)).take(3).toList();
+    if (recent.isEmpty) {
+      _openFree();
+      return;
+    }
+    await showShipSheet(
+      context,
+      title: 'Entrenamiento libre',
+      builder: (sheet) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ShipButton(
+            label: 'Empezar de cero',
+            icon: Icons.bolt,
+            onTap: () {
+              Navigator.pop(sheet);
+              _openFree();
+            },
+          ),
+          const SizedBox(height: 16),
+          Text('Repetir',
+              style: TextStyle(
+                  color: ShipPalette.of(sheet).ink, fontSize: 16, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 8),
+          for (final s in recent)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: SessionPlate(
+                session: s,
+                onTap: () {
+                  Navigator.pop(sheet);
+                  _openFree(repeat: s);
+                },
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  void _openFree({WorkoutSessionModel? repeat}) {
     Navigator.push(
       context,
       MaterialPageRoute(
         builder: (_) => WorkoutSessionScreen(
           routines: const [],
-          isFreeWorkout: true,
+          isFreeWorkout: repeat == null,
+          repeat: repeat,
           onCompleted: () {
             widget.onRefresh();
-            setState(() {});
+            if (mounted) setState(() {});
           },
         ),
       ),
     );
   }
 
-  void _markRestDay() {
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFF131F33),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
-          side: const BorderSide(color: AppColors.actionLavenderAccent, width: 1.5),
-        ),
-        title: const Text(
-          "¿MARCAR DÍA DE DESCANSO?",
-          style: TextStyle(
-            color: Colors.white,
-            fontWeight: FontWeight.w900,
-            fontSize: 16,
-            letterSpacing: 1.2,
-          ),
-        ),
-        content: const Text(
-          "¿Deseas activar el protocolo de recuperación? Mantendrá tu racha de entrenamiento activa.",
-          style: TextStyle(color: Color(0xFFCBD5E1), fontSize: 14),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text("CANCELAR", style: TextStyle(color: Colors.grey)),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.actionLavenderAccent,
-              foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-            ),
-            onPressed: () {
-              Navigator.pop(ctx);
-              final now = DateTime.now();
-              final todayKey =
-                  'day_status_${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
-              StorageService().setInt(todayKey, 2).then((_) {
-                widget.onRefresh();
-                setState(() {});
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text("Día de recuperación registrado."),
-                    backgroundColor: AppColors.actionLavenderAccent,
-                  ),
-                );
-              });
-            },
-            child: const Text("CONFIRMAR"),
-          ),
-        ],
-      ),
+  Future<void> _markRestDay() async {
+    final sure = await askShip(
+      context,
+      title: '¿Hoy toca descansar?',
+      message: 'El descanso mantiene tu racha y enciende la esfera de hoy.',
+      yes: 'Descansar',
     );
-  }
-
-  List<int> _calculateWeeklyStatuses() {
+    if (!sure) return;
     final now = DateTime.now();
-    final monday = now.subtract(Duration(days: now.weekday - 1));
-    final repo = WorkoutRepository();
-
-    List<int> statuses = [];
-    for (int i = 0; i < 7; i++) {
-      final day = monday.add(Duration(days: i));
-      if (day.isAfter(now) && day.day != now.day) {
-        statuses.add(0);
-        continue;
-      }
-      if (repo.getForDate(day).isNotEmpty) {
-        statuses.add(1);
-      } else {
-        final dayKey =
-            'day_status_${day.year}-${day.month.toString().padLeft(2, '0')}-${day.day.toString().padLeft(2, '0')}';
-        final stored = StorageService().getInt(dayKey) ?? 0;
-        statuses.add(stored);
-      }
-    }
-    return statuses;
+    final todayKey =
+        'day_status_${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+    await StorageService().setInt(todayKey, 2);
+    widget.onRefresh();
+    if (!mounted) return;
+    setState(() {});
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('Día de descanso registrado.')));
   }
 
   @override
   Widget build(BuildContext context) {
     final hasTrained = GamificationService().hasTrainedToday();
     final now = DateTime.now();
-    final weeklyStatuses = _calculateWeeklyStatuses();
+    final game = GamificationService();
+    final rewards = RewardService();
+    final weeklyStatuses = game.weekStatuses(PowerEngine.mondayOf(now));
+    final pendingWeek = rewards.pendingWeek();
+    final hasDraft = WorkoutSessionScreen.hasDraft;
+    final report = game.report();
+    final message = guideMessage(
+      rewards.companion.id,
+      GuideContext(
+        trainedToday: hasTrained,
+        restingToday: game.statusOf(now) == 2,
+        streak: report.streak,
+        form: report.form,
+        trainedThisWeek: weeklyStatuses.where((s) => s == 1).length,
+        coveredThisWeek: weeklyStatuses.where((s) => s > 0).length,
+        ritualReady: pendingWeek != null,
+        routinesToday: AgendaRepository()
+            .getAllRoutines()
+            .where((r) => r.repeatDays.contains(now.weekday))
+            .length,
+        hour: now.hour,
+        shields: rewards.shields,
+      ),
+    );
 
-    return SingleChildScrollView(
-      physics: const BouncingScrollPhysics(),
-      child: Stack(
-        children: [
-          // 1. SCENIC BACKGROUND (Continuous 100% Vector Cockpit down to Subterranean Reactor)
-          const Positioned.fill(
-            child: RepaintBoundary(
-              child: CockpitVectorScenicBackground(),
-            ),
+    final ship = ShipPalette.of(context);
+    void mission() {
+      if (hasDraft) {
+        _resumeWorkout();
+      } else if (hasTrained) {
+        ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('El entrenamiento de hoy ya está hecho.')));
+      } else {
+        _startDailyWorkout();
+      }
+    }
+
+    return Stack(
+      children: [
+        // Lo que asoma al estirar por arriba o por abajo.
+        Positioned.fill(
+          child: Column(
+            children: [
+              Expanded(child: ColoredBox(color: ship.wall, child: const SizedBox.expand())),
+              Expanded(child: ColoredBox(color: ship.deck, child: const SizedBox.expand())),
+            ],
           ),
-
-          // 2. INTERACTIVE UI FOREGROUND
-          SafeArea(
-            bottom: false,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20.0),
-              child: Column(
-                children: [
-                  const SizedBox(height: 12),
-                  // Top Floating Capsule Corp Pill Header
-                  FloatingCockpitHeader(onProfileTap: widget.onProfileTap),
-                  const SizedBox(height: 18),
-
-                  // Monitor Scouter CRT
-                  CockpitScouterMonitor(onNavigate: widget.onNavigate),
-                  const SizedBox(height: 20),
-
-                  // Mission Action Card (Orange)
-                  SciFiMissionCard(
-                    subtitle: "MISIÓN DEL DÍA",
-                    title: hasTrained ? "COMPLETADO" : "INICIAR ENTRENAMIENTO",
-                    icon: hasTrained ? Icons.check_circle : Icons.fitness_center,
-                    isCompleted: hasTrained,
-                    onTap: () {
-                      if (hasTrained) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text("¡Entrenamiento del día completado con éxito!"),
-                          ),
-                        );
-                      } else {
-                        _startDailyWorkout();
-                      }
-                    },
+        ),
+        SingleChildScrollView(
+          physics: const BouncingScrollPhysics(),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ShipBackdrop(
+                child: SafeArea(
+                  bottom: false,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 10, 12, 16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        ShipConsole(
+                          children: [
+                            FloatingCockpitHeader(onProfileTap: widget.onProfileTap),
+                            CockpitScouterMonitor(onNavigate: widget.onNavigate),
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(12, 12, 12, 13),
+                              child: ShipButton(
+                                label: hasDraft
+                                    ? 'Seguir entrenando'
+                                    : hasTrained
+                                        ? 'Misión de hoy hecha'
+                                        : 'Empezar la misión de hoy',
+                                icon: hasTrained && !hasDraft ? Icons.check : Icons.play_arrow,
+                                kind: hasTrained && !hasDraft
+                                    ? ShipActionKind.plain
+                                    : ShipActionKind.primary,
+                                height: 58,
+                                onTap: mission,
+                              ),
+                            ),
+                            IntrinsicHeight(
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Expanded(
+                                    child: ConsoleKey(
+                                      title: 'Libre',
+                                      subtitle: 'Sin plan',
+                                      icon: Icons.bolt,
+                                      accent: AppColors.actionMintAccent,
+                                      onTap: _startFreeWorkout,
+                                    ),
+                                  ),
+                                  const ShipSeam(axis: Axis.vertical),
+                                  Expanded(
+                                    child: ConsoleKey(
+                                      title: 'Descanso',
+                                      subtitle: 'Recuperar',
+                                      icon: Icons.spa,
+                                      accent: AppColors.actionLavenderAccent,
+                                      onTap: _markRestDay,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 16),
+                        _GuideOnHatch(
+                          companion: rewards.companion,
+                          message: message,
+                          onTap: () => _open(const HangarView()),
+                        ),
+                      ],
+                    ),
                   ),
-                  const SizedBox(height: 14),
-
-                  // Secondary Action Cards: Libre & Descanso
-                  Row(
+                ),
+              ),
+              ShipDeck(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 34, 16, 116),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Expanded(
-                        child: SciFiMiniActionCard(
-                          subtitle: "ENTRENAMIENTO LIBRE",
-                          title: "LIBRE",
-                          icon: Icons.bolt,
-                          bgColor: AppColors.actionMint,
-                          accentColor: AppColors.actionMintAccent,
-                          onTap: _startFreeWorkout,
-                        ),
+                      CockpitDragonBallPedestal(
+                        statuses: weeklyStatuses,
+                        todayWeekday: now.weekday,
                       ),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: SciFiMiniActionCard(
-                          subtitle: "RECUPERACIÓN",
-                          title: "DESCANSO",
-                          icon: Icons.spa,
-                          bgColor: AppColors.actionLavender,
-                          accentColor: AppColors.actionLavenderAccent,
-                          onTap: _markRestDay,
+                      if (pendingWeek != null) ...[
+                        const SizedBox(height: 20),
+                        ShipButton(
+                          label: 'Invocar a Auralis',
+                          icon: Icons.auto_awesome,
+                          height: 56,
+                          onTap: () => _open(RitualScreen(monday: pendingWeek)),
                         ),
-                      ),
+                      ],
+                      const SizedBox(height: 32),
+                      // Sin const: se relee al volver a la base.
+                      // ignore: prefer_const_constructors
+                      CockpitMissionTerminalChecklist(),
                     ],
                   ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
 
-                  // Transition towards Lower Deck (Level 2 - Circular Hatch Gateway)
-                  const SizedBox(height: 155),
+/// El compañero, de pie en el borde de la bodega.
+class _GuideOnHatch extends StatelessWidget {
+  final Companion companion;
+  final String message;
+  final VoidCallback onTap;
+  const _GuideOnHatch(
+      {required this.companion, required this.message, required this.onTap});
 
-                  // Dragon Ball Pedestal (Weekly Sync)
-                  CockpitDragonBallPedestal(
-                    statuses: weeklyStatuses,
-                    todayWeekday: now.weekday,
+  @override
+  Widget build(BuildContext context) {
+    final ship = ShipPalette.of(context);
+    return Semantics(
+      button: true,
+      label: '${companion.name}. $message Abrir el hangar.',
+      excludeSemantics: true,
+      onTap: onTap,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            CompanionAvatar(companion: companion, size: 96),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+                decoration: BoxDecoration(
+                  color: ship.hull,
+                  boxShadow: [BoxShadow(color: ship.line, offset: const Offset(0, 2))],
+                  borderRadius: const BorderRadius.only(
+                    topLeft: Radius.circular(18),
+                    topRight: Radius.circular(18),
+                    bottomRight: Radius.circular(18),
+                    bottomLeft: Radius.circular(4),
                   ),
-                  const SizedBox(height: 32),
-
-                  // Mission Terminal Checklist (Gravity Chamber)
-                  const CockpitMissionTerminalChecklist(),
-
-                  // Bottom padding to clear floating navigation bar
-                  const SizedBox(height: 120),
-                ],
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(companion.name,
+                        style: TextStyle(
+                            color: ship.ink,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700)),
+                    const SizedBox(height: 2),
+                    Text(message,
+                        maxLines: 4,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: ship.inkSoft, fontSize: 14.5, height: 1.35)),
+                  ],
+                ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

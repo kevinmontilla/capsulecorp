@@ -1,9 +1,12 @@
+import '../../data/models/workout_session_model.dart';
+import '../../core/services/exercise_catalog.dart';
+import '../widgets/session_sheet.dart';
+import '../widgets/ship_kit.dart';
 import 'package:flutter/material.dart';
 import '../../core/config/theme/app_colors.dart';
 import '../../data/models/routine_model.dart';
 import '../../core/services/storage_service.dart';
 import 'package:intl/intl.dart';
-import '../../models/exercise.dart';
 import '../../data/repository/agenda_repository.dart';
 
 import '../../core/services/sync_service.dart';
@@ -11,6 +14,7 @@ import 'dart:async' as dart_async;
 import 'dart:math' as math;
 import '../../data/repository/workout_repository.dart';
 import 'catalog_view.dart';
+import '../../core/config/theme/ship_palette.dart';
 
 class AgendaView extends StatefulWidget {
   const AgendaView({super.key});
@@ -72,15 +76,6 @@ class _AgendaViewState extends State<AgendaView> {
     });
   }
 
-  void _setStatus(int status) {
-    final key = 'day_status_${DateFormat('yyyy-MM-dd').format(_selectedDate)}';
-    StorageService().setInt(key, status).then((_) {
-      setState(() {
-        _todayStatus = status;
-      });
-    });
-  }
-
   @override
   Widget build(BuildContext context) {
     // Check if "Rest Day" is active for selected date
@@ -90,74 +85,76 @@ class _AgendaViewState extends State<AgendaView> {
     return Scaffold(
       backgroundColor: Colors.transparent, // Handled by parent
       floatingActionButton: _viewMode == 0 && !isRestDay ? Padding(
-        padding: const EdgeInsets.only(bottom: 70.0),
-        child: FloatingActionButton(
-          onPressed: () => _showRoutineForm(context),
-          backgroundColor: AppColors.primary,
-          child: const Icon(Icons.add, color: Colors.white),
+        padding: const EdgeInsets.only(bottom: 96.0),
+        child: Tooltip(
+          message: 'Nueva misión',
+          child: SizedBox(
+            width: 124,
+            child: ShipButton(label: 'Misión', icon: Icons.add, onTap: () => _showRoutineForm(context)),
+          ),
         ),
       ) : null,
-      body: Column(
+      body: ShipBackdrop(child: SafeArea(bottom: false, child: Column(
         children: [
-          // Header / Toggle
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
+            child: ShipConsole(
               children: [
-                Row(
-                  children: [
-                    Text("AGENDA", style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: Theme.of(context).textTheme.bodyLarge?.color, letterSpacing: 1.5)),
-                    const SizedBox(width: 12),
-                    TextButton.icon(
-                      style: TextButton.styleFrom(
-                        backgroundColor: AppColors.primary.withOpacity(0.1),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: AppColors.primary.withOpacity(0.3))),
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                        minimumSize: Size.zero,
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      ),
-                      icon: const Icon(Icons.my_location, color: AppColors.primary, size: 14),
-                      label: const Text('HOY', style: TextStyle(color: AppColors.primary, fontSize: 10, fontWeight: FontWeight.bold, letterSpacing: 1.0)),
-                      onPressed: () {
-                        setState(() { 
-                          _calendarMonth = DateTime(DateTime.now().year, DateTime.now().month, 1);
-                          _selectedDate = DateTime.now();
-                          _loadDailyStatus();
-                        });
-                        _stripKey.currentState?.scrollToToday();
-                        if (_viewMode == 1 && _calendarScrollCtrl.hasClients) {
-                          _calendarScrollCtrl.animateTo(0, duration: const Duration(milliseconds: 300), curve: Curves.easeInOut);
-                        }
-                      }
+                ShipHeader(
+                  title: 'Agenda',
+                  actions: [
+                    TextButton(
+                      onPressed: _goToToday,
+                      child: const Text('Hoy',
+                          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
                     ),
-                  ]
+                    const SizedBox(width: 4),
+                    ShipTabs(
+                      iconsOnly: true,
+                      items: const [(Icons.view_day, 'Día'), (Icons.calendar_month, 'Mes')],
+                      index: _viewMode,
+                      onChanged: (i) => setState(() => _viewMode = i),
+                    ),
+                  ],
                 ),
-                Container(
-                  padding: const EdgeInsets.all(4),
-                  decoration: BoxDecoration(
-                    color: Theme.of(context).cardColor,
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: Theme.of(context).dividerColor)
+                if (_viewMode == 0)
+                  _DateSelectorStrip(
+                    key: _stripKey,
+                    selectedDate: _selectedDate,
+                    onDateSelected: (d) {
+                      setState(() => _selectedDate = d);
+                      _loadDailyStatus();
+                    },
                   ),
-                  child: Row(
-                    children: [
-                      _ViewToggleButton(icon: Icons.list, isActive: _viewMode == 0, onTap: () => setState(() => _viewMode = 0)),
-                      _ViewToggleButton(icon: Icons.calendar_month, isActive: _viewMode == 1, onTap: () => setState(() => _viewMode = 1)),
-                    ],
-                  ),
-                )
               ],
             ),
           ),
-          
+
           if (_viewMode == 0)
              Expanded(child: _buildTimelineView(isRestDay))
           else
              Expanded(child: _buildCalendarView()),
         ],
-      ),
+      ))),
     );
+  }
+
+  void _goToToday() {
+    setState(() {
+      _calendarMonth = DateTime(DateTime.now().year, DateTime.now().month, 1);
+      _selectedDate = DateTime.now();
+    });
+    _loadDailyStatus();
+    _stripKey.currentState?.scrollToToday();
+    if (_viewMode == 1 && _calendarScrollCtrl.hasClients) {
+      _calendarScrollCtrl.animateTo(0,
+          duration: const Duration(milliseconds: 300), curve: Curves.easeInOut);
+    }
+  }
+
+  static String _hm(int minutes) {
+    final h = minutes ~/ 60 % 24;
+    return '${h % 12 == 0 ? 12 : h % 12}:${(minutes % 60).toString().padLeft(2, '0')} ${h >= 12 ? 'PM' : 'AM'}';
   }
 
   final ScrollController _timelineScrollCtrl = ScrollController();
@@ -222,7 +219,7 @@ class _AgendaViewState extends State<AgendaView> {
 
     final overlappingGroups = _computeOverlappingGroups(dailyRoutines);
 
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final ship = ShipPalette.of(context);
     const hourHeight = 70.0;
     const totalHeight = 24 * hourHeight;
     final now = DateTime.now();
@@ -232,33 +229,26 @@ class _AgendaViewState extends State<AgendaView> {
 
     return Column(
       children: [
-        _DateSelectorStrip(
-          key: _stripKey,
-          selectedDate: _selectedDate, 
-          onDateSelected: (d) {
-             setState(() { 
-               _selectedDate = d; 
-               _loadDailyStatus();
-             });
-          }
-        ),
-        
         if (isRestDay)
-          Container(
-            margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-            decoration: BoxDecoration(
-              color: Colors.orange.withOpacity(0.12),
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: Colors.orange.withOpacity(0.4)),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 2, 12, 4),
+            child: InsetWell(
+              child: Row(
+                children: [
+                  Icon(Icons.spa, color: ship.readable(AppColors.actionLavenderAccent), size: 20),
+                  const SizedBox(width: 10),
+                  Text('Día de descanso',
+                      style: TextStyle(
+                          color: ship.ink, fontSize: 15, fontWeight: FontWeight.w700)),
+                ],
+              ),
             ),
-            child: const Row(
-              children: [
-                Icon(Icons.bedtime, color: Colors.orange, size: 18),
-                SizedBox(width: 10),
-                Text("DÍA DE DESCANSO Y RECUPERACIÓN", style: TextStyle(color: Colors.orange, fontWeight: FontWeight.bold, fontSize: 11, letterSpacing: 1)),
-              ],
-            ),
+          ),
+
+        for (final session in WorkoutRepository().getForDate(_selectedDate).take(2))
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+            child: _sessionPlate(session),
           ),
 
         Expanded(
@@ -268,7 +258,7 @@ class _AgendaViewState extends State<AgendaView> {
               
               return SingleChildScrollView(
                 controller: _timelineScrollCtrl,
-                padding: const EdgeInsets.only(top: 8, bottom: 80),
+                padding: const EdgeInsets.only(top: 10, bottom: 110),
                 child: SizedBox(
                   height: totalHeight,
                   child: Stack(
@@ -299,21 +289,20 @@ class _AgendaViewState extends State<AgendaView> {
                                     right: 16,
                                     child: Container(
                                       height: 1,
-                                      color: Theme.of(context).dividerColor.withOpacity(0.4),
+                                      color: ship.line,
                                     ),
                                   ),
                                   // The time text shifted up so its center aligns with the line
                                   Positioned(
                                     top: -7,
-                                    left: 14,
-                                    width: 42,
+                                    left: 12,
+                                    width: 46,
                                     child: Text(
                                       "${hour == 0 ? 12 : (hour > 12 ? hour - 12 : hour)} ${hour >= 12 ? 'PM' : 'AM'}",
                                       style: TextStyle(
-                                        color: isDark ? Colors.grey[500] : Colors.grey[600],
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w600,
-                                        letterSpacing: 0.5,
+                                        color: ship.inkSoft,
+                                        fontSize: 13,
+                                        height: 1.1,
                                       ),
                                     ),
                                   ),
@@ -333,23 +322,15 @@ class _AgendaViewState extends State<AgendaView> {
                             final exactHeight = math.max((routine.durationMinutes / 60.0) * hourHeight, 52.0);
                             final topPos = exactTopPos + 2.0;
                             final cardHeight = exactHeight - 4.0;
-                            final endHour = (startMin + routine.durationMinutes) ~/ 60;
-                            final endMin = (startMin + routine.durationMinutes) % 60;
                             
                             final cardWidth = totalCanvasWidth / group.length;
                             final leftOffset = 64.0 + (i * cardWidth);
                             final rightOffset = 16.0 + ((group.length - 1 - i) * cardWidth);
                             
-                            final mg = routine.muscleGroup.toLowerCase();
-                            Color baseColor = AppColors.primary;
-                            IconData iconData = Icons.fitness_center;
-                            
-                            if (mg.contains('pecho') || mg.contains('chest')) { baseColor = Colors.blue; iconData = Icons.monitor_weight; }
-                            else if (mg.contains('espalda') || mg.contains('back')) { baseColor = Colors.green; iconData = Icons.rowing; }
-                            else if (mg.contains('pierna') || mg.contains('leg')) { baseColor = Colors.orange; iconData = Icons.directions_run; }
-                            else if (mg.contains('brazo') || mg.contains('arm') || mg.contains('bicep') || mg.contains('tricep') || mg.contains('hombro') || mg.contains('shoulder')) { baseColor = Colors.purple; iconData = Icons.sports_gymnastics; }
-                            else if (mg.contains('cardio') || mg.contains('libre')) { baseColor = Colors.redAccent; iconData = Icons.favorite; }
-                            else if (mg.contains('mixto') || mg.contains('full') || mg.contains('completo') || mg.contains('combinado')) { baseColor = Colors.cyan.shade700; iconData = Icons.all_inclusive; }
+                            final face = muscleColor(routine.muscleGroup);
+                            final ink = face.computeLuminance() > 0.24
+                                ? ShipPalette.plateInk
+                                : Colors.white;
 
                             return Positioned(
                               top: topPos,
@@ -359,90 +340,42 @@ class _AgendaViewState extends State<AgendaView> {
                               child: GestureDetector(
                                 onTap: () => _showRoutineForm(context, routine: routine),
                                 onLongPress: () => _showRoutineActionSheet(routine),
-                                child: Container(
-                                  padding: EdgeInsets.symmetric(horizontal: group.length > 1 ? 8 : 14, vertical: 8),
-                                  margin: EdgeInsets.only(left: i > 0 ? 4 : 0),
-                                  decoration: BoxDecoration(
-                                    gradient: LinearGradient(
-                                      colors: [
-                                        baseColor.withOpacity(isRestDay ? 0.3 : 0.85),
-                                        baseColor.withOpacity(isRestDay ? 0.2 : 0.65),
-                                      ],
-                                      begin: Alignment.topLeft,
-                                      end: Alignment.bottomRight,
-                                    ),
-                                    borderRadius: BorderRadius.circular(12),
-                                    border: Border.all(color: Colors.white.withOpacity(0.3), width: 1),
-                                    boxShadow: [
-                                      BoxShadow(
-                                        color: baseColor.withOpacity(0.25),
-                                        blurRadius: 8,
-                                        offset: const Offset(0, 3),
-                                      )
-                                    ],
-                                  ),
-                                  child: Row(
-                                    children: [
-                                      if (group.length <= 2)
-                                        Container(
-                                          padding: const EdgeInsets.all(6),
-                                          decoration: BoxDecoration(
-                                            color: Colors.black.withOpacity(0.25),
-                                            borderRadius: BorderRadius.circular(8),
-                                          ),
-                                          child: Icon(iconData, color: Colors.white, size: group.length == 2 ? 14 : 18),
-                                        ),
-                                      if (group.length <= 2) const SizedBox(width: 8),
-                                      Expanded(
+                                child: Opacity(
+                                  opacity: isRestDay ? 0.55 : 1,
+                                  child: Container(
+                                    padding: EdgeInsets.symmetric(
+                                        horizontal: group.length > 1 ? 9 : 14, vertical: 4),
+                                    margin: EdgeInsets.only(left: i > 0 ? 4 : 0),
+                                    decoration: shipKey(ship, radius: 12, color: face),
+                                    child: FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      alignment: Alignment.centerLeft,
+                                      child: ConstrainedBox(
+                                        constraints: BoxConstraints(
+                                            maxWidth: math.max(
+                                                40, cardWidth - (group.length > 1 ? 24 : 30))),
                                         child: Column(
                                           crossAxisAlignment: CrossAxisAlignment.start,
-                                          mainAxisAlignment: MainAxisAlignment.center,
+                                          mainAxisSize: MainAxisSize.min,
                                           children: [
+                                            Text(routine.title,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: TextStyle(
+                                                    color: ink,
+                                                    fontSize: 15,
+                                                    height: 1.25,
+                                                    fontWeight: FontWeight.w700)),
                                             Text(
-                                              routine.title,
-                                              style: TextStyle(
-                                                color: Colors.white,
-                                                fontWeight: FontWeight.bold,
-                                                fontSize: group.length > 2 ? 11 : 14,
-                                              ),
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                            ),
-                                            const SizedBox(height: 2),
-                                            Row(
-                                              children: [
-                                                Flexible(
-                                                  child: Text(
-                                                    "${routine.startTime.hour == 0 ? 12 : (routine.startTime.hour > 12 ? routine.startTime.hour - 12 : routine.startTime.hour)}:${routine.startTime.minute.toString().padLeft(2,'0')} ${routine.startTime.hour >= 12 ? 'PM' : 'AM'} - ${endHour == 0 ? 12 : (endHour > 12 ? endHour - 12 : endHour)}:${endMin.toString().padLeft(2,'0')} ${endHour >= 12 ? 'PM' : 'AM'}",
-                                                    style: TextStyle(color: Colors.white.withOpacity(0.9), fontSize: group.length > 2 ? 9 : 10, fontWeight: FontWeight.w600),
-                                                    maxLines: 1,
-                                                    overflow: TextOverflow.ellipsis,
-                                                  ),
-                                                ),
-                                                if (group.length == 1) ...[
-                                                  const SizedBox(width: 8),
-                                                  Flexible(
-                                                    child: Container(
-                                                      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-                                                      decoration: BoxDecoration(
-                                                        color: Colors.black.withOpacity(0.3),
-                                                        borderRadius: BorderRadius.circular(4),
-                                                      ),
-                                                      child: Text(
-                                                        routine.muscleGroup.toUpperCase(),
-                                                        style: const TextStyle(color: Colors.white, fontSize: 8, fontWeight: FontWeight.bold),
-                                                        maxLines: 1,
-                                                        overflow: TextOverflow.ellipsis,
-                                                      ),
-                                                    ),
-                                                  ),
-                                                ],
-                                              ],
-                                            ),
+                                                '${_hm(startMin)} – ${_hm(startMin + routine.durationMinutes)}',
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: TextStyle(
+                                                    color: ink, fontSize: 13, height: 1.25)),
                                           ],
                                         ),
                                       ),
-                                    ],
+                                    ),
                                   ),
                                 ),
                               ),
@@ -462,31 +395,11 @@ class _AgendaViewState extends State<AgendaView> {
                             width: 10,
                             height: 10,
                             decoration: const BoxDecoration(
-                              color: Color(0xFFFF334B),
-                              shape: BoxShape.circle,
-                              boxShadow: [
-                                BoxShadow(
-                                  color: Color(0xFFFF334B),
-                                  blurRadius: 6,
-                                  spreadRadius: 2,
-                                )
-                              ],
-                            ),
+                                color: AppColors.danger, shape: BoxShape.circle),
                           ),
-                          Expanded(
-                            child: Container(
-                              height: 2,
-                              decoration: const BoxDecoration(
-                                color: Color(0xFFFF334B),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: Color(0xFFFF334B),
-                                    blurRadius: 4,
-                                  )
-                                ],
-                              ),
-                            ),
-                          ),
+                          const Expanded(
+                              child: ColoredBox(
+                                  color: AppColors.danger, child: SizedBox(height: 2))),
                         ],
                       ),
                     ),
@@ -502,39 +415,46 @@ class _AgendaViewState extends State<AgendaView> {
   }
 
   void _showRoutineActionSheet(RoutineModel routine) {
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Theme.of(context).cardColor,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-      builder: (context) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ListTile(
-                leading: const Icon(Icons.edit, color: AppColors.primary),
-                title: const Text("Editar Misión"),
-                onTap: () {
-                  Navigator.pop(context);
-                  _showRoutineForm(context, routine: routine);
-                },
-              ),
-              ListTile(
-                leading: const Icon(Icons.delete, color: Colors.red),
-                title: const Text("Eliminar Misión", style: TextStyle(color: Colors.red)),
-                onTap: () async {
-                  Navigator.pop(context);
-                  await _repo.deleteRoutine(routine.id);
-                  _loadRoutines();
-                },
-              ),
-            ],
+    showShipSheet(
+      context,
+      title: routine.title,
+      builder: (sheet) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ShipButton(
+            label: 'Editar misión',
+            icon: Icons.edit,
+            onTap: () {
+              Navigator.pop(sheet);
+              _showRoutineForm(context, routine: routine);
+            },
           ),
-        ),
+          const SizedBox(height: 10),
+          ShipButton(
+            label: 'Eliminar misión',
+            icon: Icons.delete,
+            kind: ShipActionKind.danger,
+            onTap: () async {
+              Navigator.pop(sheet);
+              await _repo.deleteRoutine(routine.id);
+              _loadRoutines();
+            },
+          ),
+        ],
       ),
     );
   }
+
+  Widget _sessionPlate(WorkoutSessionModel session) => SessionPlate(
+        session: session,
+        onTap: () => showSessionSheet(context, session, () {
+          if (mounted) setState(_loadDailyStatus);
+        }),
+      );
+
+  Widget _heading(String text) => Text(text,
+      style: TextStyle(
+          color: ShipPalette.of(context).ink, fontSize: 16, fontWeight: FontWeight.w700));
 
   Widget _buildDailyRoutinesList(bool isRestDay, {bool shrinkWrap = false}) {
     final weekday = _selectedDate.weekday;
@@ -547,8 +467,6 @@ class _AgendaViewState extends State<AgendaView> {
       return aMin.compareTo(bMin);
     });
 
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
     if (dailyRoutines.isEmpty && completedSessions.isEmpty) {
       return Opacity(
         opacity: isRestDay ? 0.5 : 1.0,
@@ -556,8 +474,8 @@ class _AgendaViewState extends State<AgendaView> {
           child: Padding(
             padding: const EdgeInsets.all(24.0),
             child: Text(
-              isRestDay ? "DÍA DE DESCANSO" : "SIN MISIONES NI ENTRENAMIENTO",
-              style: TextStyle(color: isDark ? Colors.grey[600] : Colors.grey[400], letterSpacing: 1.5, fontSize: 12),
+              isRestDay ? 'Día de descanso' : 'Sin misiones ni entrenamientos este día.',
+              style: TextStyle(color: ShipPalette.of(context).inkSoft, fontSize: 15),
             ),
           ),
         ),
@@ -573,7 +491,7 @@ class _AgendaViewState extends State<AgendaView> {
           if (dailyRoutines.isNotEmpty) ...[
             Padding(
               padding: const EdgeInsets.only(bottom: 12.0, top: 4.0),
-              child: Text("MISIONES PROGRAMADAS", style: TextStyle(color: isDark ? Colors.grey[500] : Colors.grey[700], fontSize: 10, fontWeight: FontWeight.bold, letterSpacing: 1.2)),
+              child: _heading('Misiones programadas'),
             ),
             ...dailyRoutines.map((routine) => _RoutineCard(
               routine: routine, 
@@ -587,38 +505,11 @@ class _AgendaViewState extends State<AgendaView> {
           if (completedSessions.isNotEmpty) ...[
             Padding(
               padding: EdgeInsets.only(top: dailyRoutines.isNotEmpty ? 16.0 : 4.0, bottom: 12.0),
-              child: Text("REGISTRO DE SESIONES", style: TextStyle(color: AppColors.capsuleGreen, fontSize: 10, fontWeight: FontWeight.bold, letterSpacing: 1.2)),
+              child: _heading('Entrenamientos guardados'),
             ),
-            ...completedSessions.map((session) => Container(
-              margin: const EdgeInsets.only(bottom: 12),
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: isDark ? const Color(0xFF1E1E1E) : Colors.grey[100],
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: AppColors.capsuleGreen.withOpacity(0.3)),
-              ),
-              child: Row(
-                children: [
-                  const Icon(Icons.check_circle, color: AppColors.capsuleGreen, size: 24),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(session.title, style: TextStyle(color: Theme.of(context).textTheme.bodyLarge?.color, fontWeight: FontWeight.bold, fontSize: 14)),
-                        Text(session.description, style: TextStyle(color: Colors.grey[500], fontSize: 11)),
-                      ],
-                    ),
-                  ),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Text("${session.durationMinutes} min", style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-                      Text("${session.calories.toInt()} kcal", style: const TextStyle(color: Colors.orange, fontSize: 10, fontWeight: FontWeight.bold)),
-                    ],
-                  )
-                ],
-              ),
+            ...completedSessions.map((session) => Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: _sessionPlate(session),
             )),
           ]
         ],
@@ -626,40 +517,68 @@ class _AgendaViewState extends State<AgendaView> {
     );
   }
 
+  static String _monthName(DateTime d) {
+    final name = DateFormat("MMMM 'de' yyyy", 'es').format(d);
+    return name[0].toUpperCase() + name.substring(1);
+  }
+
   Widget _buildCalendarView() {
+    final ship = ShipPalette.of(context);
     final now = DateTime.now();
     final monthStart = _calendarMonth;
     final daysInMonth = DateTime(monthStart.year, monthStart.month + 1, 0).day;
-    final firstWeekday = monthStart.weekday; // 1=Mon
+    final firstWeekday = monthStart.weekday; // 1 = lunes
+    void move(int months) => setState(() =>
+        _calendarMonth = DateTime(_calendarMonth.year, _calendarMonth.month + months, 1));
 
     return SingleChildScrollView(
       controller: _calendarScrollCtrl,
       child: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.symmetric(vertical: 16),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
+            padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
+            child: ShipConsole(
               children: [
-                IconButton(icon: const Icon(Icons.chevron_left), onPressed: () => setState(() => _calendarMonth = DateTime(_calendarMonth.year, _calendarMonth.month - 1, 1))),
-                Text(DateFormat('MMMM yyyy').format(_calendarMonth).toUpperCase(), style: const TextStyle(color: AppColors.primary, fontSize: 16, fontWeight: FontWeight.bold, letterSpacing: 2)),
-                IconButton(icon: const Icon(Icons.chevron_right), onPressed: () => setState(() => _calendarMonth = DateTime(_calendarMonth.year, _calendarMonth.month + 1, 1))),
-              ],
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceAround,
-              children: ['L', 'M', 'X', 'J', 'V', 'S', 'D'].map((e) => Expanded(
-                child: Center(child: Text(e, style: const TextStyle(color: Colors.grey, fontWeight: FontWeight.bold, fontSize: 12))),
-              )).toList(),
-            ),
-          ),
-          GridView.builder(
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  child: Row(
+                    children: [
+                      IconButton(
+                          tooltip: 'Mes anterior',
+                          icon: Icon(Icons.chevron_left, color: ship.ink),
+                          onPressed: () => move(-1)),
+                      Expanded(
+                        child: Text(_monthName(_calendarMonth),
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                                color: ship.ink, fontSize: 17, fontWeight: FontWeight.w700)),
+                      ),
+                      IconButton(
+                          tooltip: 'Mes siguiente',
+                          icon: Icon(Icons.chevron_right, color: ship.ink),
+                          onPressed: () => move(1)),
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(10, 10, 10, 12),
+                  child: Column(
+                    children: [
+                      Row(
+                        children: [
+                          for (final d in const ['L', 'M', 'X', 'J', 'V', 'S', 'D'])
+                            Expanded(
+                              child: Text(d,
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(color: ship.inkSoft, fontSize: 14)),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      GridView.builder(
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
-            padding: const EdgeInsets.all(16),
+            padding: EdgeInsets.zero,
             gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 7),
             itemCount: daysInMonth + (firstWeekday - 1),
             itemBuilder: (context, index) {
@@ -677,43 +596,59 @@ class _AgendaViewState extends State<AgendaView> {
               
               final isSelected = date.year == _selectedDate.year && date.month == _selectedDate.month && date.day == _selectedDate.day;
 
+              final isToday = date.day == now.day && date.month == now.month && date.year == now.year;
+
+              final ink = isSelected ? ShipPalette.plateInk : ship.ink;
               return GestureDetector(
+                behavior: HitTestBehavior.opaque,
                 onTap: () {
-                   setState(() { _selectedDate = date; _loadDailyStatus(); }); 
-                   if (_detailsKey.currentContext != null) {
-                      Scrollable.ensureVisible(_detailsKey.currentContext!, duration: const Duration(milliseconds: 300), curve: Curves.easeInOut, alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd);
-                   }
+                  setState(() => _selectedDate = date);
+                  _loadDailyStatus();
+                  if (_detailsKey.currentContext != null) {
+                    Scrollable.ensureVisible(_detailsKey.currentContext!,
+                        duration: const Duration(milliseconds: 300),
+                        curve: Curves.easeInOut,
+                        alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd);
+                  }
                 },
                 onLongPress: () => _showStatusDialog(date),
                 child: Container(
-                  margin: const EdgeInsets.all(4),
-                  decoration: BoxDecoration(
-                    color: isSelected ? AppColors.primary.withOpacity(0.4) : (date.day == now.day && date.month == now.month && date.year == now.year ? AppColors.primary.withOpacity(0.1) : Colors.transparent),
-                    borderRadius: BorderRadius.circular(8),
-                    border: date.day == now.day && date.month == now.month && date.year == now.year ? Border.all(color: AppColors.primary) : (isSelected ? Border.all(color: Colors.white) : null),
-                  ),
+                  margin: const EdgeInsets.all(3),
+                  decoration: isSelected
+                      ? shipKey(ship, active: true, radius: 12)
+                      : isToday
+                          ? BoxDecoration(
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(color: AppColors.actionOrange, width: 2))
+                          : null,
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Text(dayNum.toString(), style: TextStyle(color: isSelected ? Colors.white : Theme.of(context).textTheme.bodyLarge?.color, fontWeight: date.day == now.day ? FontWeight.bold : FontWeight.normal)),
-                      if (status == 1)
-                         Container(margin: const EdgeInsets.only(top:2), width: 4, height: 4, decoration: const BoxDecoration(color: AppColors.capsuleGreen, shape: BoxShape.circle))
-                      else if (status == 2)
-                         Container(margin: const EdgeInsets.only(top:2), width: 4, height: 4, decoration: const BoxDecoration(color: Colors.orange, shape: BoxShape.circle))
-                      else
-                         const SizedBox(height: 6)
+                      Text('$dayNum',
+                          style: TextStyle(
+                              color: ink,
+                              fontSize: 15.5,
+                              fontWeight:
+                                  isToday || isSelected ? FontWeight.w700 : FontWeight.w400)),
+                      const SizedBox(height: 2),
+                      _StatusDot(status: status, selected: isSelected),
                     ],
                   ),
                 ),
               );
             },
           ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
           // Daily details below calendar
           Container(
              key: _detailsKey,
              constraints: BoxConstraints(minHeight: MediaQuery.of(context).size.height * 0.4),
-             padding: const EdgeInsets.all(16),
-             decoration: BoxDecoration(color: Theme.of(context).cardColor, borderRadius: const BorderRadius.vertical(top: Radius.circular(24))),
+             padding: const EdgeInsets.fromLTRB(12, 0, 12, 110),
              child: _buildDailyRoutinesList(_todayStatus == 2, shrinkWrap: true),
           ),
         ],
@@ -722,27 +657,23 @@ class _AgendaViewState extends State<AgendaView> {
   }
 
   void _showStatusDialog(DateTime date) {
-     showDialog(
-       context: context,
-       builder: (context) => SimpleDialog(
-         backgroundColor: AppColors.surfaceDark,
-         title: Text("ESTADO DEL DÍA ${date.day}"),
-         children: [
-           SimpleDialogOption(
-             onPressed: () { _updateStatusFor(date, 0); Navigator.pop(context); },
-             child: const Text('Sin Registro', style: TextStyle(color: Colors.grey)),
-           ),
-           SimpleDialogOption(
-             onPressed: () { _updateStatusFor(date, 1); Navigator.pop(context); },
-             child: const Text('Entrenado (Esfera)', style: TextStyle(color: AppColors.capsuleGreen)),
-           ),
-           SimpleDialogOption(
-             onPressed: () { _updateStatusFor(date, 2); Navigator.pop(context); },
-             child: const Text('Descanso (Recuperación)', style: TextStyle(color: Colors.orange)),
-           ),
-         ],
-       )
-     );
+    void set(BuildContext c, int status) {
+      _updateStatusFor(date, status);
+      Navigator.pop(c);
+    }
+
+    showDialog(
+      context: context,
+      builder: (c) => ShipDialog(
+        title: 'Día ${date.day}',
+        message: '¿Qué hiciste este día?',
+        actions: [
+          ShipAction('Entrené', () => set(c, 1)),
+          ShipAction('Descansé', () => set(c, 2), kind: ShipActionKind.plain),
+          ShipAction('Sin registro', () => set(c, 0), kind: ShipActionKind.plain),
+        ],
+      ),
+    );
   }
 
   void _updateStatusFor(DateTime date, int status) {
@@ -753,44 +684,39 @@ class _AgendaViewState extends State<AgendaView> {
   }
 
   void _showRoutineForm(BuildContext context, {RoutineModel? routine, TimeOfDay? initialTime, int? initialDay}) {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Theme.of(context).cardColor,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-      builder: (context) => _RoutineForm(
-        initialRoutine: routine, 
+    showShipSheet(
+      context,
+      title: routine == null ? 'Nueva misión' : 'Editar misión',
+      builder: (sheet) => _RoutineForm(
+        initialRoutine: routine,
         initialTime: initialTime,
         initialDay: initialDay,
         onSave: (r) async {
-           await _repo.saveRoutine(r);
-           _loadRoutines();
-           Navigator.pop(context);
-        }
-      )
+          await _repo.saveRoutine(r);
+          _loadRoutines();
+        },
+        onDone: () => Navigator.pop(sheet),
+      ),
     );
   }
 }
 
-class _ViewToggleButton extends StatelessWidget {
-  final IconData icon;
-  final bool isActive;
-  final VoidCallback onTap;
-  const _ViewToggleButton({required this.icon, required this.isActive, required this.onTap});
+/// Punto del día: verde entrenado, lavanda descanso.
+class _StatusDot extends StatelessWidget {
+  final int status;
+  final bool selected;
+  const _StatusDot({required this.status, required this.selected});
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.all(8),
-        decoration: BoxDecoration(
-          color: isActive ? AppColors.primary : Colors.transparent,
-          shape: BoxShape.circle
-        ),
-        child: Icon(icon, color: Colors.white, size: 20),
-      ),
-    );
+    final ship = ShipPalette.of(context);
+    if (status == 0) return const SizedBox(height: 6);
+    return ShipLed(
+        size: 6,
+        color: selected
+            ? ShipPalette.plateInk
+            : ship.readable(
+                status == 1 ? AppColors.actionMintAccent : AppColors.actionLavenderAccent));
   }
 }
 
@@ -823,8 +749,7 @@ class _DateSelectorStripState extends State<_DateSelectorStrip> {
     if (_scrollCtrl.hasClients) {
        final diff = DateTime(date.year, date.month, date.day).difference(DateTime(DateTime.now().year, DateTime.now().month, DateTime.now().day)).inDays;
        final index = _halfDayCount + diff;
-       double screenWidth = MediaQuery.of(context).size.width;
-       double offset = (index * 58.0) - (screenWidth / 2) + 29.0;
+       final offset = index * 54.0 - _scrollCtrl.position.viewportDimension / 2 + 27;
        if (animate) {
          _scrollCtrl.animateTo(offset, duration: const Duration(milliseconds: 300), curve: Curves.easeInOut);
        } else {
@@ -847,11 +772,13 @@ class _DateSelectorStripState extends State<_DateSelectorStrip> {
 
   @override
   Widget build(BuildContext context) {
+    final ship = ShipPalette.of(context);
     return SizedBox(
       height: 80,
       child: ListView.builder(
         controller: _scrollCtrl,
         scrollDirection: Axis.horizontal,
+        itemExtent: 54,
         itemCount: _halfDayCount * 2 + 1,
         itemBuilder: (context, index) {
           final date = DateTime.now().add(Duration(days: index - _halfDayCount));
@@ -864,31 +791,27 @@ class _DateSelectorStripState extends State<_DateSelectorStrip> {
              if (hasSessions) status = 1;
           }
 
+          final ink = isSelected ? ShipPalette.plateInk : ship.ink;
           return GestureDetector(
+            behavior: HitTestBehavior.opaque,
             onTap: () {
-               widget.onDateSelected(date);
-               double screenWidth = MediaQuery.of(context).size.width;
-               double offset = (index * 58.0) - (screenWidth / 2) + 29.0;
-               _scrollCtrl.animateTo(offset, duration: const Duration(milliseconds: 300), curve: Curves.easeInOut);
+              widget.onDateSelected(date);
+              _scrollToDate(date);
             },
             child: Container(
-              width: 50,
-              margin: const EdgeInsets.symmetric(horizontal: 4),
-              decoration: BoxDecoration(
-                color: isSelected ? AppColors.primary : Theme.of(context).cardColor,
-                borderRadius: BorderRadius.circular(12),
-                border: isSelected ? Border.all(color: Colors.white) : null,
-              ),
+              margin: const EdgeInsets.fromLTRB(3, 8, 3, 10),
+              decoration: isSelected ? shipKey(ship, active: true) : null,
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Text(['L','M','X','J','V','S','D'][date.weekday-1], style: TextStyle(color: isSelected ? Colors.white : Colors.grey, fontSize: 10, fontWeight: FontWeight.bold)),
-                  const SizedBox(height: 4),
-                  Text(date.day.toString(), style: TextStyle(color: isSelected ? Colors.white : (Theme.of(context).brightness == Brightness.dark ? Colors.grey[400] : Colors.grey[600]), fontSize: 16, fontWeight: FontWeight.bold)),
-                  if (status == 1)
-                     Container(margin: const EdgeInsets.only(top:4), width: 4, height: 4, decoration: BoxDecoration(color: isSelected ? Colors.white : AppColors.capsuleGreen, shape: BoxShape.circle))
-                  else if (status == 2)
-                     Container(margin: const EdgeInsets.only(top:4), width: 4, height: 4, decoration: BoxDecoration(color: isSelected ? Colors.white : Colors.orange, shape: BoxShape.circle))
+                  Text(const ['L', 'M', 'X', 'J', 'V', 'S', 'D'][date.weekday - 1],
+                      style: TextStyle(
+                          color: isSelected ? ink : ship.inkSoft, fontSize: 13, height: 1.2)),
+                  Text('${date.day}',
+                      style: TextStyle(
+                          color: ink, fontSize: 18, height: 1.2, fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 3),
+                  _StatusDot(status: status, selected: isSelected),
                 ],
               ),
             ),
@@ -917,44 +840,36 @@ class _RoutineCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Theme.of(context).cardColor,
-        borderRadius: BorderRadius.circular(12), 
-        border: Border.all(color: Theme.of(context).dividerColor)
-      ),
+    final ship = ShipPalette.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: HullPanel(
+      radius: 20,
+      padding: const EdgeInsets.fromLTRB(14, 12, 6, 12),
       child: Row(
         children: [
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(color: AppColors.backgroundDark, borderRadius: BorderRadius.circular(8)),
-            child: Icon(Icons.fitness_center, color: AppColors.primary),
-          ),
-          const SizedBox(width: 16),
+          ShipLed(color: muscleColor(routine.muscleGroup), size: 12),
+          const SizedBox(width: 14),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(routine.title, style: TextStyle(color: Theme.of(context).textTheme.bodyLarge?.color, fontWeight: FontWeight.bold, fontSize: 16)),
-                const SizedBox(height: 4),
-                Row(
-                  children: [
-                    Text("${routine.startTime.hour == 0 ? 12 : (routine.startTime.hour > 12 ? routine.startTime.hour - 12 : routine.startTime.hour)}:${routine.startTime.minute.toString().padLeft(2,'0')} ${routine.startTime.hour >= 12 ? 'PM' : 'AM'}", style: TextStyle(color: Theme.of(context).textTheme.bodyLarge?.color, fontWeight: FontWeight.bold)),
-                    const SizedBox(width: 8),
-                    Container(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2), decoration: BoxDecoration(color: AppColors.primary.withOpacity(0.2), borderRadius: BorderRadius.circular(4)), child: Text(routine.muscleGroup.toUpperCase(), style: const TextStyle(color: AppColors.primary, fontSize: 10, fontWeight: FontWeight.bold))),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                Text(_getRepeatSummary(routine.repeatDays), style: TextStyle(color: Colors.grey[500], fontSize: 11), maxLines: 1, overflow: TextOverflow.ellipsis),
+                Text(routine.title,
+                    style: TextStyle(color: ship.ink, fontWeight: FontWeight.w700, fontSize: 16)),
+                const SizedBox(height: 2),
+                Text(
+                    '${_AgendaViewState._hm(routine.startTime.hour * 60 + routine.startTime.minute)} · '
+                    '${_getRepeatSummary(routine.repeatDays)}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: ship.inkSoft, fontSize: 14)),
               ],
             ),
           ),
-          IconButton(icon: Icon(Icons.edit, color: Colors.grey[700]), onPressed: onEdit),
+          IconButton(tooltip: 'Editar misión', icon: Icon(Icons.edit, color: ship.inkSoft), onPressed: onEdit),
         ],
       ),
-    );
+    ));
   }
 }
 
@@ -962,8 +877,9 @@ class _RoutineForm extends StatefulWidget {
   final RoutineModel? initialRoutine;
   final TimeOfDay? initialTime;
   final int? initialDay;
-  final Function(RoutineModel) onSave;
-  const _RoutineForm({this.initialRoutine, this.initialTime, this.initialDay, required this.onSave});
+  final Future<void> Function(RoutineModel) onSave;
+  final VoidCallback onDone;
+  const _RoutineForm({this.initialRoutine, this.initialTime, this.initialDay, required this.onSave, required this.onDone});
 
   @override
   State<_RoutineForm> createState() => _RoutineFormState();
@@ -1008,13 +924,9 @@ class _RoutineFormState extends State<_RoutineForm> {
   void _addExercise() {
       Navigator.push(context, MaterialPageRoute(builder: (_) => Scaffold(
         appBar: AppBar(
-          title: const Text('SELECCIONAR EJERCICIO', style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 1.5, fontSize: 16, color: AppColors.primary)),
-          backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-          elevation: 0,
-          centerTitle: true,
-          iconTheme: const IconThemeData(color: AppColors.primary),
+          title: const Text('Elige un ejercicio'),
+          backgroundColor: ShipPalette.of(context).hull,
         ),
-        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
         body: CatalogView(
            isSelectionMode: true,
            onSelect: (ex) {
@@ -1023,7 +935,7 @@ class _RoutineFormState extends State<_RoutineForm> {
                 _exercises.add(RoutineExercise(
                    id: DateTime.now().millisecondsSinceEpoch.toString(),
                    exerciseId: ex['id'].toString(),
-                   name: ex['name'] ?? '',
+                   name: ExerciseCatalog.titleOf(ex),
                    muscleGroup: ex['muscleGroup'] ?? 'Mixto',
                    type: 'reps',
                    targetSets: 0,
@@ -1037,16 +949,12 @@ class _RoutineFormState extends State<_RoutineForm> {
 
   @override
   Widget build(BuildContext context) {
-     return Padding(
-       padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom, left: 24, right: 24, top: 24),
-       child: SingleChildScrollView(
-         child: Column(
+     final ship = ShipPalette.of(context);
+     return Column(
            mainAxisSize: MainAxisSize.min,
            crossAxisAlignment: CrossAxisAlignment.start,
            children: [
-             const Text("PROGRAMAR MISIÓN", style: TextStyle(color: AppColors.primary, fontSize: 18, fontWeight: FontWeight.bold, letterSpacing: 1.5)),
-             const SizedBox(height: 24),
-             TextField(controller: _titleCtrl, style: const TextStyle(color: Colors.white), decoration: const InputDecoration(labelText: "Título", labelStyle: TextStyle(color: Colors.grey), contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 16), isDense: true)),
+             TextField(controller: _titleCtrl, style: TextStyle(color: ship.ink, fontSize: 15), decoration: const InputDecoration(labelText: "Título", contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 16), isDense: true)),
              const SizedBox(height: 16),
              Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -1058,8 +966,8 @@ class _RoutineFormState extends State<_RoutineForm> {
                         final t = await showTimePicker(
                           context: context, 
                           initialTime: _time,
-                          cancelText: 'CANCELAR',
-                          confirmText: 'ACEPTAR',
+                          cancelText: 'Cancelar',
+                          confirmText: 'Aceptar',
                           builder: (context, child) {
                             return Localizations.override(
                               context: context,
@@ -1074,15 +982,11 @@ class _RoutineFormState extends State<_RoutineForm> {
                         if (t != null) setState(() => _time = t);
                       },
                       controller: TextEditingController(text: "${_time.hourOfPeriod == 0 ? 12 : _time.hourOfPeriod}:${_time.minute.toString().padLeft(2,'0')} ${_time.period == DayPeriod.am ? 'AM' : 'PM'}"),
-                      style: const TextStyle(color: Colors.white),
+                      style: TextStyle(color: ship.ink, fontSize: 15),
                       decoration: InputDecoration(
-                        labelText: "Hora Inicio", 
-                        labelStyle: const TextStyle(color: Colors.grey), 
+                        labelText: "Hora de inicio", 
                         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16), 
-                        isDense: true, 
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: Colors.grey.withOpacity(0.3))),
-                        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: Colors.grey.withOpacity(0.3))),
-                        focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: AppColors.primary))
+                        isDense: true,
                       ),
                     ),
                   ),
@@ -1090,19 +994,14 @@ class _RoutineFormState extends State<_RoutineForm> {
                   Expanded(
                     child: DropdownButtonFormField<int>(
                       value: _duration,
-                      dropdownColor: AppColors.surfaceDark,
                       isExpanded: true,
                       iconSize: 20,
                       decoration: InputDecoration(
                         labelText: "Duración (min)", 
-                        labelStyle: const TextStyle(color: Colors.grey), 
                         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16), 
-                        isDense: true, 
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: Colors.grey.withOpacity(0.3))),
-                        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: Colors.grey.withOpacity(0.3))),
-                        focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: AppColors.primary))
+                        isDense: true,
                       ),
-                      style: const TextStyle(color: Colors.white),
+                      style: TextStyle(color: ship.ink, fontSize: 15),
                         onChanged: (v) => setState(() => _duration = v!),
                         items: [30, 45, 60, 90, 120, 150, 180].map((e) => DropdownMenuItem(value: e, child: Text("$e min"))).toList(),
                       ),
@@ -1113,19 +1012,17 @@ class _RoutineFormState extends State<_RoutineForm> {
              Row(
                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                children: [
-                 const Text("EJERCICIOS", style: TextStyle(color: Colors.grey, fontSize: 12)),
+                 Text("Ejercicios", style: TextStyle(color: ship.ink, fontSize: 16, fontWeight: FontWeight.w700)),
                  TextButton.icon(
                    onPressed: _addExercise, 
-                   icon: const Icon(Icons.add, size: 16, color: AppColors.primary), 
-                   label: const Text("Agregar", style: TextStyle(color: AppColors.primary, fontSize: 12))
+                   icon: const Icon(Icons.add, size: 18), 
+                   label: const Text("Agregar", style: TextStyle(fontSize: 14))
                  )
                ],
              ),
              if (_exercises.isEmpty)
-               Container(
-                 padding: const EdgeInsets.all(16),
-                 decoration: BoxDecoration(color: Colors.grey.withOpacity(0.1), borderRadius: BorderRadius.circular(12)),
-                 child: const Center(child: Text("Sin ejercicios. Se calculará músculo mixto.", style: TextStyle(color: Colors.grey, fontSize: 12))),
+               InsetWell(
+                 child: Center(child: Text('Añade los ejercicios de esta misión.', style: TextStyle(color: ship.inkSoft, fontSize: 14))),
                )
              else
                ListView.builder(
@@ -1134,17 +1031,17 @@ class _RoutineFormState extends State<_RoutineForm> {
                  itemCount: _exercises.length,
                  itemBuilder: (context, i) {
                    final ex = _exercises[i];
-                   return Container(
-                     margin: const EdgeInsets.only(bottom: 8),
-                     padding: const EdgeInsets.all(12),
-                     decoration: BoxDecoration(color: AppColors.surfaceDark, borderRadius: BorderRadius.circular(12), border: Border.all(color: Colors.grey.withOpacity(0.2))),
+                   return Padding(
+                     padding: const EdgeInsets.only(bottom: 12),
+                     child: InsetWell(
+                     padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
                      child: Column(
                        crossAxisAlignment: CrossAxisAlignment.start,
                        children: [
                          Row(
                             children: [
-                              Expanded(child: Text(ex.name, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold))),
-                              IconButton(icon: const Icon(Icons.close, size: 16, color: Colors.red), onPressed: () => setState(() => _exercises.removeAt(i)), padding: EdgeInsets.zero, constraints: const BoxConstraints(), splashRadius: 16),
+                              Expanded(child: Text(ExerciseCatalog.nameFor(ex.exerciseId, ex.name), style: TextStyle(color: ship.ink, fontSize: 15, fontWeight: FontWeight.w700))),
+                              IconButton(tooltip: 'Quitar', icon: Icon(Icons.close, size: 20, color: ship.inkSoft), onPressed: () => setState(() => _exercises.removeAt(i))),
                             ],
                           ),
                           const SizedBox(height: 8),
@@ -1153,19 +1050,18 @@ class _RoutineFormState extends State<_RoutineForm> {
                               Expanded(
                                 child: DropdownButtonFormField<String>(
                                   value: ex.type == 'time' ? 'time' : 'reps',
-                                  dropdownColor: AppColors.surfaceDark,
                                   isExpanded: true,
                                   iconSize: 16,
                                   decoration: const InputDecoration(isDense: true, contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 10)),
-                                  style: const TextStyle(color: Colors.white, fontSize: 13),
+                                  style: TextStyle(color: ship.ink, fontSize: 15),
                                   onChanged: (v) {
                                     setState(() {
                                       _exercises[i] = RoutineExercise(id: ex.id, exerciseId: ex.exerciseId, name: ex.name, muscleGroup: ex.muscleGroup, type: v ?? 'reps', targetSets: ex.targetSets, targetReps: ex.targetReps, targetDurationSeconds: ex.targetDurationSeconds);
                                     });
                                   },
                                   items: const [
-                                    DropdownMenuItem(value: 'reps', child: Text("Series/Repes")),
-                                    DropdownMenuItem(value: 'time', child: Text("Por Tiempo")),
+                                    DropdownMenuItem(value: 'reps', child: Text("Series y repes")),
+                                    DropdownMenuItem(value: 'time', child: Text("Por tiempo")),
                                   ],
                                 ),
                               ),
@@ -1180,8 +1076,8 @@ class _RoutineFormState extends State<_RoutineForm> {
                                     key: Key('dur_${ex.id}'),
                                     initialValue: ex.targetDurationSeconds > 0 ? (ex.targetDurationSeconds ~/ 60).toString() : '',
                                     keyboardType: TextInputType.number,
-                                    style: const TextStyle(color: Colors.white, fontSize: 13),
-                                    decoration: InputDecoration(labelText: "Minutos", hintText: "Ej. 15", hintStyle: TextStyle(color: Colors.grey[600], fontSize: 11), labelStyle: const TextStyle(color: Colors.grey, fontSize: 11), floatingLabelBehavior: FloatingLabelBehavior.always, isDense: true, contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10)),
+                                    style: TextStyle(color: ship.ink, fontSize: 15),
+                                    decoration: InputDecoration(labelText: "Minutos", hintText: "Ej. 15", floatingLabelBehavior: FloatingLabelBehavior.always, isDense: true, contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10)),
                                     onChanged: (v) => _exercises[i] = RoutineExercise(id: ex.id, exerciseId: ex.exerciseId, name: ex.name, muscleGroup: ex.muscleGroup, type: ex.type, targetSets: _exercises[i].targetSets, targetReps: _exercises[i].targetReps, targetDurationSeconds: (int.tryParse(v) ?? 0) * 60),
                                   ),
                                 ),
@@ -1195,8 +1091,8 @@ class _RoutineFormState extends State<_RoutineForm> {
                                     key: Key('set_${ex.id}'),
                                     initialValue: ex.targetSets > 0 ? ex.targetSets.toString() : '',
                                     keyboardType: TextInputType.number,
-                                    style: const TextStyle(color: Colors.white, fontSize: 13),
-                                    decoration: const InputDecoration(labelText: "Series (Opcional)", labelStyle: TextStyle(color: Colors.grey, fontSize: 11), floatingLabelBehavior: FloatingLabelBehavior.always, isDense: true, contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 10)),
+                                    style: TextStyle(color: ship.ink, fontSize: 15),
+                                    decoration: const InputDecoration(labelText: "Series (opcional)", floatingLabelBehavior: FloatingLabelBehavior.always, isDense: true, contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 10)),
                                     onChanged: (v) => _exercises[i] = RoutineExercise(id: ex.id, exerciseId: ex.exerciseId, name: ex.name, muscleGroup: ex.muscleGroup, type: ex.type, targetSets: int.tryParse(v) ?? 0, targetReps: _exercises[i].targetReps, targetDurationSeconds: ex.targetDurationSeconds),
                                   ),
                                 ),
@@ -1206,8 +1102,8 @@ class _RoutineFormState extends State<_RoutineForm> {
                                     key: Key('rep_${ex.id}'),
                                     initialValue: ex.targetReps > 0 ? ex.targetReps.toString() : '',
                                     keyboardType: TextInputType.number,
-                                    style: const TextStyle(color: Colors.white, fontSize: 13),
-                                    decoration: const InputDecoration(labelText: "Repes (Opcional)", labelStyle: TextStyle(color: Colors.grey, fontSize: 11), floatingLabelBehavior: FloatingLabelBehavior.always, isDense: true, contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 10)),
+                                    style: TextStyle(color: ship.ink, fontSize: 15),
+                                    decoration: const InputDecoration(labelText: "Repes (opcional)", floatingLabelBehavior: FloatingLabelBehavior.always, isDense: true, contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 10)),
                                     onChanged: (v) => _exercises[i] = RoutineExercise(id: ex.id, exerciseId: ex.exerciseId, name: ex.name, muscleGroup: ex.muscleGroup, type: ex.type, targetSets: _exercises[i].targetSets, targetReps: int.tryParse(v) ?? 0, targetDurationSeconds: ex.targetDurationSeconds),
                                   ),
                                 ),
@@ -1215,21 +1111,21 @@ class _RoutineFormState extends State<_RoutineForm> {
                             )
                        ],
                      ),
-                   );
+                   ));
                  },
                ),
               if (_exercises.length > 1)
                 CheckboxListTile(
-                  title: const Text("Dividir en misiones individuales", style: TextStyle(color: Colors.white, fontSize: 13)),
-                  subtitle: const Text("Separa los ejercicios equitativamente en bloques separados de la agenda", style: TextStyle(color: Colors.grey, fontSize: 11)),
+                  title: Text("Dividir en misiones individuales", style: TextStyle(color: ship.ink, fontSize: 14)),
+                  subtitle: Text("Cada ejercicio ocupa su propio bloque en la agenda", style: TextStyle(color: ship.inkSoft, fontSize: 13.5)),
                   value: _splitIndividual,
-                  activeColor: AppColors.primary,
+                  activeColor: AppColors.actionOrange,
                   contentPadding: EdgeInsets.zero,
                   controlAffinity: ListTileControlAffinity.leading,
                   onChanged: (v) => setState(() => _splitIndividual = v ?? false),
                 ),
              const SizedBox(height: 24),
-             const Text("REPETIR", style: TextStyle(color: Colors.grey, fontSize: 12)),
+             Text("Se repite", style: TextStyle(color: ship.ink, fontSize: 16, fontWeight: FontWeight.w700)),
              const SizedBox(height: 8),
              Row(
                mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -1243,20 +1139,16 @@ class _RoutineFormState extends State<_RoutineForm> {
                      });
                    },
                    child: Container(
-                     width: 36,
-                     height: 36,
-                     decoration: BoxDecoration(
-                       color: isSelected ? AppColors.primary : Colors.transparent,
-                       shape: BoxShape.circle,
-                       border: Border.all(color: isSelected ? AppColors.primary : Colors.grey.withOpacity(0.5)),
-                     ),
+                     width: 40,
+                     height: 40,
+                     decoration: shipKey(ship, active: isSelected, radius: 12),
                      child: Center(
                        child: Text(
-                         ['L','M','M','J','V','S','D'][i],
+                         ['L','M','X','J','V','S','D'][i],
                          style: TextStyle(
-                           color: isSelected ? (Theme.of(context).brightness == Brightness.dark ? Colors.black : Colors.white) : Colors.grey,
-                           fontWeight: FontWeight.bold,
-                           fontSize: 12
+                           color: isSelected ? ShipPalette.plateInk : ship.ink,
+                           fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                           fontSize: 15
                          ),
                        ),
                      ),
@@ -1265,13 +1157,22 @@ class _RoutineFormState extends State<_RoutineForm> {
                }),
              ),
              const SizedBox(height: 32),
-             SizedBox(
-               width: double.infinity,
-               height: 56,
-               child: ElevatedButton(
-                 style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
-                 onPressed: () {
-                    if (_selectedDays.isEmpty) return;
+             ShipButton(
+                 label: 'Guardar misión',
+                 icon: Icons.save,
+                 onTap: () async {
+                    if (_selectedDays.isEmpty) {
+                      // Un aviso normal quedaría tapado por esta bandeja.
+                      showDialog(
+                        context: context,
+                        builder: (c) => ShipDialog(
+                          title: 'Falta el día',
+                          message: 'Elige al menos un día de la semana para esta misión.',
+                          actions: [ShipAction('Entendido', () => Navigator.pop(c))],
+                        ),
+                      );
+                      return;
+                    }
                     final mGroup = _computedMuscleGroup;
                     final finalTitle = _titleCtrl.text.isEmpty ? 'Rutina de $mGroup' : _titleCtrl.text;
                     
@@ -1283,7 +1184,7 @@ class _RoutineFormState extends State<_RoutineForm> {
                          final chunkTitle = _titleCtrl.text.isEmpty ? _exercises[i].name : '$finalTitle - ${_exercises[i].name}';
                          final startTime = TimeOfDay(hour: currentMin ~/ 60, minute: currentMin % 60);
                          
-                         widget.onSave(RoutineModel(
+                         await widget.onSave(RoutineModel(
                            id: DateTime.now().millisecondsSinceEpoch.toString() + i.toString(),
                            title: chunkTitle,
                            description: _descCtrl.text,
@@ -1297,7 +1198,7 @@ class _RoutineFormState extends State<_RoutineForm> {
                          currentMin += chunkDuration;
                        }
                     } else {
-                       widget.onSave(RoutineModel(
+                       await widget.onSave(RoutineModel(
                          id: widget.initialRoutine?.id ?? DateTime.now().millisecondsSinceEpoch.toString(),
                          title: finalTitle,
                          description: _descCtrl.text,
@@ -1308,14 +1209,10 @@ class _RoutineFormState extends State<_RoutineForm> {
                          exercises: _exercises,
                        ));
                     }
+                    widget.onDone();
                   },
-                 child: Text("GUARDAR MISIÓN", style: TextStyle(color: Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black, fontWeight: FontWeight.bold)),
-               ),
              ),
-             const SizedBox(height: 32),
            ],
-         ),
-       ),
-     );
+         );
   }
 }

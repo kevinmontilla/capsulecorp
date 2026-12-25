@@ -1,6 +1,10 @@
+import 'package:capsule_corp_training/core/services/exercise_catalog.dart';
+import 'package:capsule_corp_training/core/config/theme/app_colors.dart';
 import 'package:capsule_corp_training/core/config/theme/app_theme.dart';
+import 'package:capsule_corp_training/presentation/widgets/ship_kit.dart';
 import 'package:capsule_corp_training/core/services/storage_service.dart';
 import 'package:capsule_corp_training/core/services/sync_service.dart';
+import 'package:capsule_corp_training/core/services/reward_service.dart';
 import 'package:capsule_corp_training/presentation/screens/home_screen.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
@@ -9,8 +13,10 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'firebase_options.dart';
 import 'package:capsule_corp_training/presentation/providers/theme_provider.dart';
 import 'package:capsule_corp_training/presentation/screens/onboarding_view.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+
+/// `--dart-define=LOCAL_ONLY=true` arranca sin tocar Firebase (pruebas).
+const localOnly = bool.fromEnvironment('LOCAL_ONLY');
 
 void main() async {
   try {
@@ -19,10 +25,22 @@ void main() async {
     runApp(const LoadingScreen());
     
     await initializeDateFormatting('es', null);
-    await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
-    
     await StorageService().init();
-    await SyncService().init();
+
+    // La nube es opcional: sin internet la app abre con los datos locales.
+    if (!localOnly) {
+      try {
+        await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform)
+            .timeout(const Duration(seconds: 6));
+        await SyncService().init();
+      } catch (e) {
+        debugPrint('Arranque sin nube: $e');
+        SyncService().isOnline.value = false;
+      }
+    }
+    await RewardService().protectStreak();
+    // Se adelanta para que los nombres guardados salgan ya en español.
+    ExerciseCatalog.load().ignore();
     
     runApp(const ProviderScope(child: CapsuleCorpApp()));
   } catch (e, stack) {
@@ -37,67 +55,23 @@ class LoadingScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
-      home: Scaffold(
-        backgroundColor: const Color(0xFF1A1C23), // Deep dark slate
+      home: const Scaffold(
+        backgroundColor: Color(0xFF131A27),
         body: Center(
-          child: TweenAnimationBuilder(
-            tween: Tween<double>(begin: 0.0, end: 1.0),
-            duration: const Duration(milliseconds: 1500),
-            curve: Curves.easeOut,
-            builder: (context, value, child) {
-              return Opacity(
-                opacity: value,
-                child: Transform.scale(
-                  scale: 0.9 + (0.1 * value),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      // Capsule Logo
-                      Container(
-                        width: 80,
-                        height: 80,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          border: Border.all(color: const Color(0xFFF26C0D), width: 2),
-                          boxShadow: [
-                            BoxShadow(
-                              color: const Color(0xFFF26C0D).withValues(alpha: 0.3 * value), 
-                              blurRadius: 30 * value, 
-                              spreadRadius: 2
-                            )
-                          ]
-                        ),
-                        child: const Center(
-                          child: Icon(Icons.science, color: Color(0xFFF26C0D), size: 40),
-                        ),
-                      ),
-                      const SizedBox(height: 40),
-                      // Text
-                      const Text(
-                        "CAPSULE CORP",
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 18,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: 10,
-                        ),
-                      ),
-                      const SizedBox(height: 24),
-                      // Sleek Loader
-                      SizedBox(
-                        width: 120,
-                        child: LinearProgressIndicator(
-                          backgroundColor: Colors.white.withValues(alpha: 0.1),
-                          valueColor: const AlwaysStoppedAnimation<Color>(Color(0xFFF26C0D)),
-                          minHeight: 2,
-                          borderRadius: BorderRadius.circular(2),
-                        ),
-                      )
-                    ],
-                  ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ShipEmblem(size: 92),
+              SizedBox(height: 28),
+              SizedBox(
+                width: 120,
+                child: LinearProgressIndicator(
+                  backgroundColor: Color(0xFF26314A),
+                  color: AppColors.actionOrange,
+                  minHeight: 4,
                 ),
-              );
-            },
+              ),
+            ],
           ),
         ),
       ),
@@ -114,7 +88,7 @@ class ErrorMessageApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       home: Scaffold(
-        backgroundColor: Colors.black,
+        backgroundColor: const Color(0xFF131A27),
         body: SingleChildScrollView(
           padding: const EdgeInsets.all(32),
           child: Column(
@@ -122,11 +96,11 @@ class ErrorMessageApp extends StatelessWidget {
             children: [
               const Icon(Icons.error_outline, color: Colors.red, size: 48),
               const SizedBox(height: 16),
-              const Text("SYSTEM FAILURE", style: TextStyle(color: Colors.red, fontSize: 24, fontWeight: FontWeight.bold)),
+              const Text("La nave no ha podido arrancar", style: TextStyle(color: Colors.red, fontSize: 24, fontWeight: FontWeight.bold)),
               const SizedBox(height: 16),
               Text(error, style: const TextStyle(color: Colors.white, fontSize: 16)),
               const SizedBox(height: 16),
-              Text(stack, style: const TextStyle(color: Colors.grey, fontFamily: 'monospace', fontSize: 10)),
+              Text(stack, style: const TextStyle(color: Colors.grey, fontFamily: 'Roboto', fontSize: 10)),
             ],
           ),
         ),

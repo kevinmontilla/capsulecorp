@@ -2,6 +2,7 @@ import 'dart:convert';
 import '../../core/services/storage_service.dart';
 import '../../data/models/workout_session_model.dart';
 import '../../core/services/sync_service.dart';
+import 'exercise_repository.dart';
 
 class WorkoutRepository {
   static final WorkoutRepository _instance = WorkoutRepository._internal();
@@ -57,11 +58,36 @@ class WorkoutRepository {
     SyncService().pushSession(session);
   }
 
+  /// Sesiones con ejercicios, de la más reciente a la más antigua.
+  List<WorkoutSessionModel> recent() => [
+        ...getAll().where((s) => s.completedExercises.isNotEmpty)
+      ]..sort((a, b) => b.date.compareTo(a.date));
+
+  /// Ejercicios usados, sin repetir, empezando por el último.
+  List<String> recentExerciseIds() => {
+        for (final s in recent().take(30))
+          for (final e in s.completedExercises) e['exerciseId'].toString()
+      }.toList();
+
+  /// Quita del historial de cada ejercicio lo que apuntó esta sesión. Ambos
+  /// comparten la fecha exacta, que los identifica.
+  void removeLogs(WorkoutSessionModel session) {
+    final repo = ExerciseRepository();
+    for (final ex in [...repo.getAll()]) {
+      final before = ex.logs.length;
+      ex.logs.removeWhere((l) => l.date.isAtSameMomentAs(session.date));
+      if (ex.logs.length != before) repo.saveExercise(ex);
+    }
+  }
+
   Future<void> deleteSession(String id) async {
     final all = getAll();
+    final session = all.where((s) => s.id == id).firstOrNull;
+    if (session != null) removeLogs(session);
     all.removeWhere((s) => s.id == id);
     _inMemoryCache = all;
     _saveList(all);
+    SyncService().deleteSession(id);
   }
 
   void _saveList(List<WorkoutSessionModel> list) {
