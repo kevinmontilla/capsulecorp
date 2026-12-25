@@ -20,7 +20,10 @@ class StorageService {
   Object? getRaw(String key) => _prefs.get(key);
 
   // Generic Getters/Setters
-  String? getString(String key) => _prefs.getString(key);
+  // Los valores que llegan de la nube pueden cambiar de tipo: la web sube 70.0
+  // como entero y Android lo guarda así. Por eso se convierte al leer, en vez
+  // de usar los lectores estrictos de SharedPreferences, que lanzan un error.
+  String? getString(String key) => _prefs.get(key)?.toString();
   Future<void> setString(String key, String value) async {
     await _prefs.setString(key, value);
     if (key == 'gravity_checklist_v1' || key == 'favorite_exercises' || key.startsWith('user_') || key == 'profile_completed') {
@@ -36,7 +39,10 @@ class StorageService {
     }
   }
 
-  int? getInt(String key) => _prefs.getInt(key);
+  int? getInt(String key) => switch (_prefs.get(key)) {
+        final num n => n.toInt(),
+        _ => null,
+      };
   Future<void> setInt(String key, int value) async {
     await _prefs.setInt(key, value);
     if (key.startsWith('day_status_')) {
@@ -44,22 +50,11 @@ class StorageService {
     }
   }
 
-  double? getDouble(String key) {
-    try {
-      return _prefs.getDouble(key);
-    } catch (e) {
-      // Recovery if accidentally saved as String
-      final strVal = _prefs.getString(key);
-      if (strVal != null) {
-         final parsed = double.tryParse(strVal);
-         if (parsed != null) {
-           _prefs.setDouble(key, parsed); // Fix it
-           return parsed;
-         }
-      }
-      return null;
-    }
-  }
+  double? getDouble(String key) => switch (_prefs.get(key)) {
+        final num n => n.toDouble(),
+        final String s => double.tryParse(s),
+        _ => null,
+      };
 
   Future<void> setDouble(String key, double value) async {
     await _prefs.setDouble(key, value);

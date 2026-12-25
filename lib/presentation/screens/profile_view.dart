@@ -293,7 +293,7 @@ class _PhysicalProfileCardState extends State<_PhysicalProfileCard> {
     }
     _updateBirthDateDisplay();
     _heightController.text = _storage.getString('user_height') ?? '175';
-    _weightTargetController.text = _storage.getDouble('user_target_weight')?.toString() ?? '70';
+    _weightTargetController.text = (_storage.getDouble('user_target_weight') ?? 70).toString().replaceFirst(RegExp(r'\.0$'), '');
     _activityLevel = _storage.getString('user_activity') ?? 'Moderada';
   }
 

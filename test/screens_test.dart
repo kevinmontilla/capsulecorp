@@ -14,6 +14,7 @@ import 'package:capsule_corp_training/presentation/screens/workout_session_scree
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'rewards_test.dart' show seed;
 
 Future<void> show(WidgetTester t, Widget w, {bool dark = false}) async {
@@ -42,6 +43,18 @@ void main() {
       await t.pumpWidget(const SizedBox());
     });
   }
+
+  testWidgets('el perfil acepta números enteros llegados de la nube', (t) async {
+    await seed([DateTime.now()]);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt('user_target_weight', 72);
+    await prefs.setInt('user_height', 180);
+    await show(t, const ProfileView());
+    expect(t.takeException(), isNull);
+    expect(find.text('72 kg'), findsOneWidget);
+    expect(find.text('180 cm'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+  });
 
   testWidgets('el ritual concede el deseo elegido', (t) async {
     final m = PowerEngine.mondayOf(DateTime.now());
