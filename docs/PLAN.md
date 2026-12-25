@@ -32,7 +32,7 @@ Están en `lib/core/logic/power_engine.dart`. Los compañeros y precios, en `lib
 - Por tiempo: cronómetro o minutos a mano (`12:30`), y kilómetros en cardio.
 - El calentamiento (llama) se guarda, pero no cuenta para volumen, récords ni poder. Las superseries descansan al cerrar la ronda.
 - Nombres en español: `python tool/translate_names.py` genera `assets/data/names_es.json`. Las correcciones se escriben en `tool/names_manual.txt`.
-- Fin de descanso (`web/rest_alarm.js`): mantiene la pantalla encendida, pita y vibra. Con la pantalla bloqueada intenta una notificación, pero el sistema puede dormir al navegador. Para garantizarla hace falta la app de Android con avisos programados.
+- Fin de descanso (`web/rest_alarm.js`): mantiene la pantalla encendida, pita y vibra. Con la pantalla bloqueada intenta una notificación, pero el sistema puede dormir al navegador. En la app de Android lo garantiza `RestAlarm.kt`, que programa el aviso como un despertador.
 
 ## Reglas de diseño
 

@@ -63,6 +63,36 @@ void main() {
     expect(ExerciseCatalog.nameFor('propio', 'Mi ejercicio'), 'Mi ejercicio');
   });
 
+  testWidgets('el descanso programa el aviso de Android, lo ajusta y lo quita', (t) async {
+    final calls = <MethodCall>[];
+    const channel = MethodChannel('capsule/rest');
+    t.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (c) async {
+      calls.add(c);
+      return null;
+    });
+    addTearDown(() => t.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, null));
+
+    await _start(t, [_ex('press'), _ex('remo')]);
+    expect(calls.single.method, 'keepAwake');
+    expect(calls.single.arguments, true);
+    await t.enterText(find.byType(TextField).at(0), '60');
+    calls.clear();
+    await _tap(t, find.bySemanticsLabel('Serie 1 hecha').first);
+    expect(calls.map((c) => c.method), ['askPermission', 'schedule']);
+    final at = calls.last.arguments as int;
+    expect(at, greaterThan(DateTime.now().millisecondsSinceEpoch + 60000));
+
+    await _tap(t, find.byTooltip('15 segundos más'));
+    expect(calls.last.arguments, at + 15000);
+    await _tap(t, find.text('Saltar'));
+    expect(calls.last.method, 'cancel');
+
+    calls.clear();
+    await t.pumpWidget(const SizedBox());
+    expect(calls.map((c) => c.method), ['keepAwake', 'cancel']);
+    expect(calls.first.arguments, false);
+  });
+
   testWidgets('el calentamiento se guarda pero no suma', (t) async {
     await _start(t, [_ex('press')]);
     await t.enterText(find.byType(TextField).at(0), '60');

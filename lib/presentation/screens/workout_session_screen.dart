@@ -205,10 +205,14 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> with Widget
   void _tick() {
     _elapsedSeconds = DateTime.now().difference(_clockStart).inSeconds;
     if (_restUntil != null && !DateTime.now().isBefore(_restUntil!)) {
+      // Al volver del bloqueo ya avisó la notificación: no se pita tarde.
+      final late = DateTime.now().difference(_restUntil!) > const Duration(seconds: 3);
       setState(() => _restUntil = null);
-      HapticFeedback.heavyImpact();
-      SystemSound.play(SystemSoundType.alert);
-      RestAlarm.beep();
+      if (!late) {
+        HapticFeedback.heavyImpact();
+        SystemSound.play(SystemSoundType.alert);
+        RestAlarm.beep();
+      }
     }
     _clockTick.value++;
     if (_elapsedSeconds % 15 == 0) _saveDraft();

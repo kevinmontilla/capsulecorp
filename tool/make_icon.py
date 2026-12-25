@@ -137,6 +137,11 @@ def main():
         save(front, f'{res}/mipmap-{name}/ic_launcher_foreground.png', round(108 * k))
         save(mono, f'{res}/mipmap-{name}/ic_launcher_monochrome.png', round(108 * k))
 
+    # Notificación de fin de descanso: 24 dp y un solo color.
+    small = place(silhouette(), 1.0)
+    for name, k in {'mdpi': 1, 'hdpi': 1.5, 'xhdpi': 2, 'xxhdpi': 3, 'xxxhdpi': 4}.items():
+        save(small, f'{res}/drawable-{name}/ic_rest.png', round(24 * k))
+
     for size in (192, 512):
         save(rounded, f'web/icons/Icon-{size}.png', size)
         save(masked, f'web/icons/Icon-maskable-{size}.png', size, rgb=True)
