@@ -23,6 +23,7 @@
         "lib/firebase_options.dart": {
           "projectId": "capsulecorptrainingapp",
           "configurations": {
+            "android": "1:612617568175:android:1890cd9a9ebacb3097395a",
             "web": "1:612617568175:web:0ec386be3ff0935297395a"
           }
         }

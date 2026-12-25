@@ -25,7 +25,12 @@ class SyncService {
 
   // En web se inicializa al construirse y falla sin clientId; allí se usa el
   // popup de Firebase, así que solo se crea si hace falta (móvil).
-  late final GoogleSignIn _googleSignIn = GoogleSignIn();
+  // `serverClientId` es el cliente web del proyecto: sin él, Android no entrega
+  // el idToken que Firebase necesita. Es un identificador público.
+  late final GoogleSignIn _googleSignIn = GoogleSignIn(
+    serverClientId:
+        '612617568175-kv1tp0pde1a1dfoenrgvj75eebei65aa.apps.googleusercontent.com',
+  );
   
   final _syncUpdateController = StreamController<String>.broadcast();
   Stream<String> get onSyncUpdate => _syncUpdateController.stream;
@@ -152,7 +157,7 @@ class SyncService {
   Future<UserCredential?> signInWithGoogle() async {
      lastAuthError = null;
      if (_auth == null) {
-       lastAuthError = "Firebase Auth not initialized. Try restarting.";
+       lastAuthError = "La nube no está disponible. Cierra la app y vuelve a abrirla con internet.";
        return null;
      }
 
@@ -186,12 +191,12 @@ class SyncService {
        } else {
           final GoogleSignInAccount? googleUser = await _googleSignIn.signIn();
           if (googleUser == null) {
-              lastAuthError = "Sign in cancelled by user.";
+              lastAuthError = "No elegiste ninguna cuenta.";
               return null;
           }
           final GoogleSignInAuthentication googleAuth = await googleUser.authentication;
           if (googleAuth.idToken == null && googleAuth.accessToken == null) {
-              lastAuthError = "Failed to retrieve Google Auth Token.";
+              lastAuthError = "Google no devolvió la identificación. Inténtalo otra vez.";
               return null;
           }
           final AuthCredential cred = GoogleAuthProvider.credential(
