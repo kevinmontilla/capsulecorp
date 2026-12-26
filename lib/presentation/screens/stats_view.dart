@@ -10,6 +10,7 @@ import '../../core/services/gamification_service.dart';
 import '../providers/metrics_provider.dart';
 import 'weight_tracker_view.dart';
 import '../../core/services/exercise_catalog.dart';
+import '../widgets/exercise_progress.dart';
 import '../widgets/ship_kit.dart';
 
 class StatsView extends ConsumerStatefulWidget {
@@ -182,7 +183,7 @@ class _StatsViewState extends ConsumerState<StatsView> {
         ),
       for (final (e, log) in rows)
         _MetricRow(ExerciseCatalog.nameFor(e.id, e.name), '${log.value.round()} pts',
-            dot: muscleColor(e.muscleGroup)),
+            dot: muscleColor(e.muscleGroup), onTap: () => showExerciseProgress(context, e)),
       Padding(
         padding: const EdgeInsets.all(12),
         child: ShipButton(

@@ -5,6 +5,7 @@ import '../widgets/ship_kit.dart';
 import 'package:flutter/material.dart';
 import '../../core/config/theme/app_colors.dart';
 import '../../data/models/routine_model.dart';
+import '../../data/my_week.dart';
 import '../../core/services/storage_service.dart';
 import 'package:intl/intl.dart';
 import '../../data/repository/agenda_repository.dart';
@@ -687,17 +688,61 @@ class _AgendaViewState extends State<AgendaView> {
     showShipSheet(
       context,
       title: routine == null ? 'Nueva misión' : 'Editar misión',
-      builder: (sheet) => _RoutineForm(
-        initialRoutine: routine,
-        initialTime: initialTime,
-        initialDay: initialDay,
-        onSave: (r) async {
-          await _repo.saveRoutine(r);
-          _loadRoutines();
-        },
-        onDone: () => Navigator.pop(sheet),
+      builder: (sheet) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (routine == null && !_routines.any((r) => r.id.startsWith(myWeekId))) ...[
+            ShipButton(
+              label: 'Cargar mi rutina semanal',
+              icon: Icons.event_repeat,
+              kind: ShipActionKind.plain,
+              onTap: () => _loadMyWeek(sheet),
+            ),
+            const SizedBox(height: 20),
+          ],
+          _RoutineForm(
+            initialRoutine: routine,
+            initialTime: initialTime,
+            initialDay: initialDay,
+            onSave: (r) async {
+              await _repo.saveRoutine(r);
+              _loadRoutines();
+            },
+            onDone: () => Navigator.pop(sheet),
+          ),
+        ],
       ),
     );
+  }
+
+  Future<void> _loadMyWeek(BuildContext sheet) async {
+    final time = await showTimePicker(
+      context: sheet,
+      initialTime: const TimeOfDay(hour: 18, minute: 0),
+      helpText: '¿A qué hora entrenas?',
+      cancelText: 'Cancelar',
+      confirmText: 'Cargar',
+      // AM/PM, como el resto de la agenda.
+      builder: (context, child) => Localizations.override(
+        context: context,
+        locale: const Locale('en', 'US'),
+        child: MediaQuery(
+          data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: false),
+          child: child!,
+        ),
+      ),
+    );
+    if (time == null) return;
+    await ExerciseCatalog.load();
+    for (final r in myWeek(time)) {
+      await _repo.saveRoutine(r);
+    }
+    if (!mounted) return;
+    _loadRoutines();
+    if (sheet.mounted) Navigator.pop(sheet);
+    ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Rutina cargada: 5 misiones, de lunes a viernes.')));
   }
 }
 
@@ -890,6 +935,7 @@ class _RoutineFormState extends State<_RoutineForm> {
   final _descCtrl = TextEditingController();
   TimeOfDay _time = TimeOfDay.now();
   int _duration = 60;
+  int _rest = 0;
   List<int> _selectedDays = [];
   List<RoutineExercise> _exercises = [];
   bool _splitIndividual = false;
@@ -902,6 +948,7 @@ class _RoutineFormState extends State<_RoutineForm> {
       _descCtrl.text = widget.initialRoutine!.description;
       _time = widget.initialRoutine!.startTime;
       _duration = widget.initialRoutine!.durationMinutes;
+      _rest = widget.initialRoutine!.restSeconds;
       _selectedDays = List.from(widget.initialRoutine!.repeatDays);
       _exercises = List.from(widget.initialRoutine!.exercises);
     } else {
@@ -1008,6 +1055,19 @@ class _RoutineFormState extends State<_RoutineForm> {
                     ),
                 ],
               ),
+             const SizedBox(height: 16),
+             DropdownButtonFormField<int>(
+               initialValue: _rest,
+               isExpanded: true,
+               iconSize: 20,
+               decoration: const InputDecoration(labelText: 'Descanso entre series', contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 16), isDense: true),
+               style: TextStyle(color: ship.ink, fontSize: 15),
+               onChanged: (v) => setState(() => _rest = v!),
+               items: [
+                 for (final s in {0, 30, 60, 90, 120, 180, 240, 300, _rest}.toList()..sort())
+                   DropdownMenuItem(value: s, child: Text(s == 0 ? 'El habitual' : s < 60 || s % 60 != 0 ? '$s s' : '${s ~/ 60} min')),
+               ],
+             ),
              const SizedBox(height: 24),
              Row(
                mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -1056,7 +1116,7 @@ class _RoutineFormState extends State<_RoutineForm> {
                                   style: TextStyle(color: ship.ink, fontSize: 15),
                                   onChanged: (v) {
                                     setState(() {
-                                      _exercises[i] = RoutineExercise(id: ex.id, exerciseId: ex.exerciseId, name: ex.name, muscleGroup: ex.muscleGroup, type: v ?? 'reps', targetSets: ex.targetSets, targetReps: ex.targetReps, targetDurationSeconds: ex.targetDurationSeconds);
+                                      _exercises[i] = _exercises[i].copyWith(type: v ?? 'reps');
                                     });
                                   },
                                   items: const [
@@ -1078,7 +1138,7 @@ class _RoutineFormState extends State<_RoutineForm> {
                                     keyboardType: TextInputType.number,
                                     style: TextStyle(color: ship.ink, fontSize: 15),
                                     decoration: InputDecoration(labelText: "Minutos", hintText: "Ej. 15", floatingLabelBehavior: FloatingLabelBehavior.always, isDense: true, contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10)),
-                                    onChanged: (v) => _exercises[i] = RoutineExercise(id: ex.id, exerciseId: ex.exerciseId, name: ex.name, muscleGroup: ex.muscleGroup, type: ex.type, targetSets: _exercises[i].targetSets, targetReps: _exercises[i].targetReps, targetDurationSeconds: (int.tryParse(v) ?? 0) * 60),
+                                    onChanged: (v) => _exercises[i] = _exercises[i].copyWith(targetDurationSeconds: (int.tryParse(v) ?? 0) * 60),
                                   ),
                                 ),
                               ],
@@ -1093,18 +1153,17 @@ class _RoutineFormState extends State<_RoutineForm> {
                                     keyboardType: TextInputType.number,
                                     style: TextStyle(color: ship.ink, fontSize: 15),
                                     decoration: const InputDecoration(labelText: "Series (opcional)", floatingLabelBehavior: FloatingLabelBehavior.always, isDense: true, contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 10)),
-                                    onChanged: (v) => _exercises[i] = RoutineExercise(id: ex.id, exerciseId: ex.exerciseId, name: ex.name, muscleGroup: ex.muscleGroup, type: ex.type, targetSets: int.tryParse(v) ?? 0, targetReps: _exercises[i].targetReps, targetDurationSeconds: ex.targetDurationSeconds),
+                                    onChanged: (v) => _exercises[i] = _exercises[i].copyWith(targetSets: int.tryParse(v) ?? 0),
                                   ),
                                 ),
                                 const SizedBox(width: 8),
                                 Expanded(
                                   child: TextFormField(
                                     key: Key('rep_${ex.id}'),
-                                    initialValue: ex.targetReps > 0 ? ex.targetReps.toString() : '',
-                                    keyboardType: TextInputType.number,
+                                    initialValue: ex.repsText,
                                     style: TextStyle(color: ship.ink, fontSize: 15),
-                                    decoration: const InputDecoration(labelText: "Repes (opcional)", floatingLabelBehavior: FloatingLabelBehavior.always, isDense: true, contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 10)),
-                                    onChanged: (v) => _exercises[i] = RoutineExercise(id: ex.id, exerciseId: ex.exerciseId, name: ex.name, muscleGroup: ex.muscleGroup, type: ex.type, targetSets: _exercises[i].targetSets, targetReps: int.tryParse(v) ?? 0, targetDurationSeconds: ex.targetDurationSeconds),
+                                    decoration: const InputDecoration(labelText: "Repes (opcional)", hintText: "8-12 o al fallo", floatingLabelBehavior: FloatingLabelBehavior.always, isDense: true, contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 10)),
+                                    onChanged: (v) => _exercises[i] = _exercises[i].withReps(v),
                                   ),
                                 ),
                               ],
@@ -1193,6 +1252,7 @@ class _RoutineFormState extends State<_RoutineForm> {
                            durationMinutes: chunkDuration,
                            repeatDays: _selectedDays,
                            exercises: [_exercises[i]],
+                           restSeconds: _rest,
                          ));
                          
                          currentMin += chunkDuration;
@@ -1207,6 +1267,7 @@ class _RoutineFormState extends State<_RoutineForm> {
                          durationMinutes: _duration,
                          repeatDays: _selectedDays,
                          exercises: _exercises,
+                         restSeconds: _rest,
                        ));
                     }
                     widget.onDone();

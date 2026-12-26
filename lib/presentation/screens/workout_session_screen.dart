@@ -72,6 +72,9 @@ class WorkoutActiveExercise {
   /// Superserie: se hace seguido con el ejercicio de debajo.
   bool linked;
 
+  /// Objetivo de la rutina, como «4 series de 8-12».
+  final String? goal;
+
   WorkoutActiveExercise({
     required this.exerciseId,
     required String name,
@@ -79,6 +82,7 @@ class WorkoutActiveExercise {
     required this.muscleGroup,
     required this.sets,
     this.linked = false,
+    this.goal,
   }) : name = ExerciseCatalog.nameFor(exerciseId, name);
 
   Map<String, dynamic> toJson() => {
@@ -87,6 +91,7 @@ class WorkoutActiveExercise {
         'type': type,
         'muscle': muscleGroup,
         'linked': linked,
+        if (goal != null) 'goal': goal,
         'sets': [for (final s in sets) s.toJson()],
       };
 
@@ -96,6 +101,7 @@ class WorkoutActiveExercise {
         type: j['type'],
         muscleGroup: j['muscle'],
         linked: j['linked'] == true,
+        goal: j['goal'] as String?,
         sets: [
           for (final s in j['sets'] as List) WorkoutSetData.fromJson(Map<String, dynamic>.from(s))
         ],
@@ -148,6 +154,9 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> with Widget
   final Map<String, Map<String, dynamic>?> _lastCache = {};
   DateTime? _restUntil;
   int _restSeconds = 90;
+
+  /// El descanso lo marca la rutina: ajustarlo no cambia el general.
+  bool _routineRest = false;
   bool _finishing = false;
   bool _touched = false;
 
@@ -168,6 +177,11 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> with Widget
     _title = widget.routines.map((r) => r.title).join(', ');
     _muscleGroup = widget.routines.map((r) => r.muscleGroup).join(', ');
     _restSeconds = StorageService().getInt('rest_seconds') ?? 90;
+    final rest = widget.routines.fold(0, (m, r) => math.max(m, r.restSeconds));
+    if (rest > 0) {
+      _restSeconds = rest;
+      _routineRest = true;
+    }
     final source = widget.editing ?? widget.repeat;
     if (source != null) {
       _title = source.title;
@@ -233,6 +247,7 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> with Widget
           'free': _isFree,
           'title': _title,
           'muscle': _muscleGroup,
+          if (_routineRest) 'rest': _restSeconds,
           'exercises': [for (final e in _exercises) e.toJson()],
         }));
   }
@@ -253,6 +268,10 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> with Widget
       _isFree = j['free'];
       _title = j['title'];
       _muscleGroup = j['muscle'];
+      if (j['rest'] is int) {
+        _restSeconds = j['rest'];
+        _routineRest = true;
+      }
       _exercises.addAll(loaded);
       return true;
     } catch (_) {
@@ -328,7 +347,7 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> with Widget
   /// Series propuestas: mandan los objetivos de la rutina y, donde no los hay
   /// (0 = sin fijar), lo que hiciste la última vez.
   List<WorkoutSetData> _plan(String id, String type,
-      {int sets = 0, int reps = 0, int seconds = 0, int defaultSeconds = 60}) {
+      {int sets = 0, int reps = 0, int repsMax = 0, int seconds = 0, int defaultSeconds = 60}) {
     final all = _lastSets(id, type);
     final last = all.where((s) => !s.warmup).toList();
     final count = sets > 0 ? sets : math.max(1, last.length);
@@ -340,7 +359,12 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> with Widget
           int pick(int goal, int? before, int fallback) =>
               goal > 0 ? goal : (before != null && before > 0 ? before : fallback);
           return type == 'reps'
-              ? WorkoutSetData(reps: pick(reps, l?.reps, 10), weight: l?.weight ?? 0)
+              ? WorkoutSetData(
+                  // En un rango se parte de lo que hiciste la última vez.
+                  reps: repsMax > reps && (l?.reps ?? 0) > 0
+                      ? l!.reps.clamp(reps, repsMax)
+                      : pick(reps, l?.reps, 10),
+                  weight: l?.weight ?? 0)
               : WorkoutSetData(
                   reps: 0,
                   weight: 0,
@@ -358,8 +382,9 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> with Widget
           name: ex.name,
           type: ex.type,
           muscleGroup: ex.muscleGroup,
+          goal: ex.goal,
           sets: _plan(ex.exerciseId, ex.type,
-              sets: ex.targetSets, reps: ex.targetReps, seconds: ex.targetDurationSeconds),
+              sets: ex.targetSets, reps: ex.targetReps, repsMax: ex.targetRepsMax, seconds: ex.targetDurationSeconds),
         ));
       }
     }
@@ -924,7 +949,7 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> with Widget
         _restUntil = _restUntil!.add(Duration(seconds: delta));
       });
       _scheduleAlarm();
-      StorageService().setInt('rest_seconds', _restSeconds);
+      if (!_routineRest) StorageService().setInt('rest_seconds', _restSeconds);
     }
 
     return Container(
@@ -1003,6 +1028,10 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> with Widget
                           : ex.name[0].toUpperCase() + ex.name.substring(1),
                       style: TextStyle(color: ship.ink, fontSize: 17, fontWeight: FontWeight.w700),
                     ),
+                    if (ex.goal != null)
+                      Text('Objetivo: ${ex.goal}',
+                          style: TextStyle(
+                              color: ship.ink, fontSize: 14, fontWeight: FontWeight.w500)),
                     Text(lastText ?? 'Primera vez',
                         style: TextStyle(color: ship.inkSoft, fontSize: 13)),
                   ],
